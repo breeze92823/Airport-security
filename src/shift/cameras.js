@@ -492,15 +492,20 @@ export function createCameras(ctx) {
     const px = player.position.x - O.x
     const pz = player.position.z - O.z
     if (Math.abs(px) > 9 || Math.abs(pz) > 7) return
+    if (ctx.wallVisible && !ctx.wallVisible()) return // the desk screen is not in view: skip the extra pass
     const f = FEEDS[liveIdx]
     pose(liveCam, f, t * 0.25 + liveIdx)
     liveCam.fov = f.fov
     liveCam.updateProjectionMatrix()
     const au = renderer.shadowMap.autoUpdate
     renderer.shadowMap.autoUpdate = false
-    renderer.setRenderTarget(live)
-    renderer.render(scene, liveCam)
-    renderer.setRenderTarget(null)
+    const draw = () => {
+      renderer.setRenderTarget(live)
+      renderer.render(scene, liveCam)
+      renderer.setRenderTarget(null)
+    }
+    if (ctx.renderFrom) ctx.renderFrom(liveCam.position, draw)
+    else draw()
     renderer.shadowMap.autoUpdate = au
   }
 
