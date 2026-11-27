@@ -4,10 +4,11 @@
 // Shop, Classes, Rewards, Quests and crate-opening windows. Everything costs
 // cash; nothing is ever sold for premium currency.
 import './hud.css'
-import { CLASSES, CRATES, GEAR, LOBBY, PLAYTIME_REWARDS, RARITIES, SHOP } from '../config.js'
+import { CLASSES, CRATES, ECONOMY, GEAR, LOBBY, PLAYTIME_REWARDS, RARITIES, SHOP } from '../config.js'
 import * as S from '../game/state.js'
 import { sfx, isMuted, setMuted } from '../audio.js'
 import * as bloxity from '../bloxity.js'
+import * as net from '../net.js'
 
 const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`
 const fmtTime = (s) => {
@@ -104,6 +105,11 @@ export function createHud({ fx, thumbs, onInteract }) {
 
   // --- Hint, prompt, toasts, offer, launch overlay, flash ---
   root.appendChild(el('div', 'hud-hint', 'STEP INTO A <b>ZONE</b> TO START A SHIFT'))
+  // Head-count notice while standing in a shift zone (crew.js): amber = harder, green = full crew.
+  const crew = el('div', 'hud-crew', '<i aria-hidden="true"></i><div><h4></h4><p></p></div>')
+  crew.setAttribute('role', 'status')
+  root.appendChild(crew)
+  let crewKey = ''
   const prompt = el('button', 'hud-prompt', '<kbd>E</kbd><span></span>')
   prompt.type = 'button'
   tap(prompt, () => onInteract())
@@ -126,7 +132,7 @@ export function createHud({ fx, thumbs, onInteract }) {
     open('classes', { focus: 'marshal' })
   })
 
-  const launch = el('div', 'hud-launch', '<h1></h1><p class="l1"></p><div class="launch-bar"><i></i></div><p class="l2"></p><button class="btn blue" type="button">Back to the lobby</button>')
+  const launch = el('div', 'hud-launch', '<h1></h1><p class="l1"></p><p class="l0"></p><div class="launch-bar"><i></i></div><p class="l2"></p><button class="btn blue" type="button">Back to the lobby</button>')
   root.appendChild(launch)
 
   // Boxity's toolbar is top-left; if it reaches the screen centre (narrow
@@ -184,6 +190,7 @@ export function createHud({ fx, thumbs, onInteract }) {
     if (document.pointerLockElement) document.exitPointerLock?.()
     veil.classList.add('on')
     win.classList.add('on')
+    bloxity.adScreen('panel') // Boxity puts banners around full-screen panels
     render()
   }
   function close() {
@@ -192,6 +199,7 @@ export function createHud({ fx, thumbs, onInteract }) {
     sfx.close()
     veil.classList.remove('on')
     win.classList.remove('on')
+    bloxity.adScreen('gameplay')
   }
   window.addEventListener(
     'keydown',
@@ -223,7 +231,7 @@ export function createHud({ fx, thumbs, onInteract }) {
     const grid = el('div', 'grid')
     for (const item of SHOP) {
       const owned = (item.kind === 'class' && S.state.owned.includes(item.id)) || (item.kind === 'perk' && S.state.perks.includes(item.id))
-      const iconKind = item.kind === 'crate' ? 'scanner' : item.id === 'nightvision' ? 'goggles' : item.id === 'luckybadge' ? 'whistle' : item.id === 'doublepay' ? 'radio' : 'blaster'
+      const iconKind = item.kind === 'crate' || item.id === 'printscan' || item.id === 'polygraph' || item.id === 'brainscan' || item.id === 'camrewind' || item.id === 'camthermal' ? 'scanner' : item.id === 'crucifix' ? 'whistle' : item.id === 'nightvision' ? 'goggles' : item.id === 'luckybadge' ? 'whistle' : item.id === 'doublepay' ? 'radio' : 'blaster'
       const color = item.kind === 'crate' ? CRATES.find((c) => c.id === item.id).color : '#ffd23d'
       const c = el('div', 'card', `${item.badge ? `<span class="tagline">${item.badge}</span>` : ''}<div class="ico">${item.kind === 'class' && thumbs.marshal ? `<img src="${thumbs.marshal}" style="height:100%" alt="">` : gearIcon(iconKind, color)}</div><h4>${item.name}</h4><p>${item.desc}</p>`)
       const b = el('button', `btn ${owned ? 'gray' : ''}`, owned ? 'Owned' : `<span class="coin">$</span>${money(item.price).slice(1)}`)
@@ -319,6 +327,25 @@ export function createHud({ fx, thumbs, onInteract }) {
     const vault = el('div', 'row', '<div class="grow"><h4>Payroll Vault</h4><div class="meta"></div></div><div class="reward-chip"></div>')
     body.appendChild(el('div', 'section-title', 'Payroll'))
     body.appendChild(vault)
+    if (bloxity.adsAvailable()) {
+      body.appendChild(el('div', 'section-title', 'Bonus'))
+      const ad = el('div', 'row', `<div class="grow"><h4>Double Pay: ${ECONOMY.adBoostMinutes} min</h4><div class="meta">Watch a short ad. Every payout is doubled while it lasts.</div></div>`)
+      const watch = el('button', 'btn gold', 'Watch ad')
+      watch.type = 'button'
+      tap(watch, async () => {
+        watch.disabled = true
+        const r = await net.watchAdForBoost()
+        if (r.ok) {
+          sfx.reward()
+          toast(`Double Pay on for ${ECONOMY.adBoostMinutes} min!`, 'gold')
+        } else if (r.reason === 'denied') toast('Too soon for another ad. Try again later.', 'bad')
+        else if (r.reason === 'skipped') toast('Watch the whole ad to get the reward.', 'bad')
+        else toast('No ad available right now. Try again later.', 'bad')
+        if (current === 'rewards') render()
+      }, false)
+      ad.appendChild(watch)
+      body.appendChild(ad)
+    }
     body.appendChild(el('div', 'section-title', 'Playtime gifts'))
     const grid = el('div', 'grid')
     rewardRows = []
@@ -489,12 +516,15 @@ export function createHud({ fx, thumbs, onInteract }) {
   }
 
   // Shows the shift launch sequence; `done` runs after the player is back.
-  function launchSequence(zone, done) {
+  function launchSequence(zone, done, { n = Math.max(1, S.state.bestShift + 1), title = '', crew: line = null, names = [] } = {}) {
     sfx.launch()
     flash.classList.remove('go')
     void flash.offsetWidth
     flash.classList.add('go')
-    launch.querySelector('h1').textContent = `SHIFT ${Math.max(1, S.state.bestShift + 1)}`
+    launch.querySelector('h1').textContent = title || `SHIFT ${n}`
+    const l0 = launch.querySelector('.l0')
+    l0.className = `l0 ${line?.kind ?? ''}`
+    l0.textContent = line ? `${line.kind === 'warn' ? '⚠ ' : ''}${line.text}${names.length > 1 ? `  ·  ${names.join(', ')}` : ''}` : ''
     launch.querySelector('.l1').textContent = `${zone.def.label} • Clocking in...`
     launch.querySelector('.l2').textContent = ''
     const bar = launch.querySelector('.launch-bar i')
@@ -527,6 +557,26 @@ export function createHud({ fx, thumbs, onInteract }) {
     openCrate,
     setPrompt,
     launchSequence,
+    // The zone head-count notice: { kind: 'warn' | 'good', title, text } or null to hide it.
+    setCrew(n) {
+      const key = n?.title ? `${n.kind}|${n.title}|${n.text}` : ''
+      if (key === crewKey) return
+      const was = crewKey
+      crewKey = key
+      crew.classList.toggle('on', !!key)
+      if (!key) return
+      crew.classList.toggle('warn', n.kind === 'warn')
+      crew.classList.toggle('good', n.kind !== 'warn')
+      crew.querySelector('i').textContent = n.kind === 'warn' ? '⚠' : '✔'
+      crew.querySelector('h4').textContent = n.title
+      crew.querySelector('p').textContent = n.text
+      if (was) {
+        crew.classList.remove('pop')
+        void crew.offsetWidth
+        crew.classList.add('pop')
+        n.kind === 'warn' ? sfx.notify() : sfx.reward?.()
+      }
+    },
     // Hidden while a shift is running (the shift has its own HUD).
     setVisible(on) {
       root.style.display = on ? '' : 'none'

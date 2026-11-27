@@ -1,5 +1,8 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ACESFilmicToneMapping, Clock, Group, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
 import { CAMERA, CLASSES, ECONOMY, LOBBY, SHIFT, SPAWN, graphicsPreset, RENDER } from './config.js'
+import { crewLine, crewNotice } from './lobby/crew.js'
 import * as bloxity from './bloxity.js'
 import { install as installInput, isLocked, onKey } from './input.js'
 import { installTouch } from './touch.js'
@@ -13,9 +16,12 @@ import { fontReady, label, setNeonBloom } from './propkit.js'
 import { buildDefaultCharacter, loadBaseCharacter } from './avatar/character.js'
 import { applyProportions, attachEquippedAccessories } from './avatar/loader.js'
 import { disposeAnimator, makeAnimator } from './avatar/animator.js'
+import { EmoteLayer } from './avatar/emote.js'
 import { createLobby, surfaceAt } from './lobby/index.js'
 import { setParticleScale, updateParticles } from './lobby/particles.js'
-import { addLoop, initAudio, setAmbience, sfx, updateAudio } from './audio.js'
+import { addLoop, initAudio, isMuted, setAmbience, setMuted, sfx, updateAudio } from './audio.js'
+import * as net from './net.js'
+import { createRemotePlayers } from './remote.js'
 import * as S from './game/state.js'
 import { createHud } from './hud/hud.js'
 import { renderClassThumbs } from './hud/thumbs.js'
@@ -45,7 +51,20 @@ function applySetting(key, value) {
 }
 bloxity.onSetting(applySetting)
 bloxity.init()
+net.start() // the game-server link (save + rewarded ads + room presence); no-op offline
 initAudio()
+
+// Ad breaks (rewarded or a platform midroll) cover the screen: freeze the game and silence it.
+let adPaused = false
+let mutedBeforeAd = false
+bloxity.onAdBreak((on) => {
+  if (on === adPaused) return
+  adPaused = on
+  if (on) {
+    mutedBeforeAd = isMuted()
+    setMuted(true)
+  } else setMuted(mutedBeforeAd)
+})
 
 // --- Renderer ---------------------------------------------------------------
 const preset = graphicsPreset(bloxity.settings.graphics_quality)
@@ -101,7 +120,7 @@ const lobby = createLobby(scene, {
     enter(z, locked) {
       if (locked) {
         sfx.error()
-        hud.toast(`Hard Mode unlocks after you finish Shift ${z.def.unlockShift}.`, 'bad')
+        hud.toast(`${z.def.id === 'endless' ? 'Endless' : 'Hard Mode'} unlocks after you finish Shift ${z.def.unlockShift}.`, 'bad')
         return
       }
       sfx.zoneEnter()
@@ -116,12 +135,13 @@ const lobby = createLobby(scene, {
     launching() {
       sfx.whoosh()
     },
-    launch(z, playerInside, npcs) {
-      lobby.npcs.launched(npcs)
+    // A zone launched (anyone's): the light column. The player's own launch comes from the
+    // server (net.onLaunch below) or, offline, from soloLaunch.
+    launch(z) {
       lobby.bursts.beam(z.def.x, 0.2, z.def.z, '#ffe07a', 70, 3)
-      if (!playerInside) return
-      lobby.bursts.beam(player.position.x, player.position.y, player.position.z, '#6fe8ff', 60)
-      hud.launchSequence(z, () => enterShift(z))
+    },
+    soloLaunch(z) {
+      startLaunch(z, null)
     },
   },
 })
@@ -168,21 +188,41 @@ const shift = createShift({
   player,
   isFirstPerson,
   onExit: () => exitShift(),
+  respawn: () => respawnHere(),
+  setSpeed: (k) => setSpeedScale(k),
 })
 let shiftZone = null
+let launching = false
+// Clocking in. `team` = the server's launch message { team, zone, n, hard, size, seed, names },
+// or null for an offline solo launch.
+function startLaunch(z, team) {
+  if (!z || launching || shift.active) return
+  launching = true
+  hud.setCrew(null)
+  lobby.bursts.beam(player.position.x, player.position.y, player.position.z, '#6fe8ff', 60)
+  const endless = z.def.id === 'endless'
+  const n = endless ? SHIFT.endless.start : team?.n || Math.max(1, (z.def.id === 'hard' ? S.state.bestHard : S.state.bestShift) + 1)
+  hud.launchSequence(z, () => {
+    launching = false
+    enterShift(z, team, n)
+  }, { n, title: endless ? 'ENDLESS' : '', crew: crewLine(team?.size ?? 1), names: team?.names ?? [] })
+}
+net.onLaunch((msg) => startLaunch(lobby.zones.zones.find((z) => z.def.id === msg.zone), msg))
 let modeBeforeShift = 'character'
 let lobbyExposure = renderer.toneMappingExposure
-function enterShift(z) {
+function enterShift(z, team = null, forced = 0) {
   shiftZone = z
   const hard = z?.def.id === 'hard'
-  const n = Math.max(1, (hard ? S.state.bestHard : S.state.bestShift) + 1)
+  const endless = z?.def.id === 'endless' // a run of shifts back to back, always from SHIFT.endless.start
+  const n = forced || (endless ? SHIFT.endless.start : Math.max(1, (hard ? S.state.bestHard : S.state.bestShift) + 1))
   hud.setVisible(false)
   lobbyExposure = renderer.toneMappingExposure
   renderer.toneMappingExposure = SHIFT.exposure
   scene.remove(playerGroup)
   shift.scene.add(playerGroup)
   postfx.setScene(shift.scene)
-  shift.enter(n, { hard })
+  bloxity.adScreen('gameplay')
+  shift.enter(n, { hard, endless: endless ? { run: 1, carry: 0 } : null, team: team ? { id: team.team, size: team.size, seed: team.seed, names: team.names } : null })
   const sp = shift.spawn()
   resetPlayer({ x: sp.x, y: sp.y, z: sp.z }, sp.facing)
   syncYawToPlayer()
@@ -195,6 +235,7 @@ function enterShift(z) {
 }
 function exitShift() {
   const z = shiftZone
+  net.sendShiftExit() // back in the lobby: the server takes this player off the team
   shift.scene.remove(playerGroup)
   scene.add(playerGroup)
   postfx.setScene(scene)
@@ -211,6 +252,7 @@ function exitShift() {
   lobby.bursts.beam(x, 0.1, 2, '#6fe8ff', 40)
   sfx.whoosh()
   lobby.props.boards.paintLeaders(S.state.bestShift, S.state.bestHard)
+  bloxity.adScreen('gameplay')
 }
 
 
@@ -226,6 +268,16 @@ S.on('shift', () => {
   lobby.props.boards.paintLeaders(S.state.bestShift, S.state.bestHard)
   lobby.zones.repaint()
 })
+// The plaza boards show Boxity's real standings (top 6 of each board) once they can be read.
+async function refreshBoards() {
+  const rows = (r) => r.slice(0, 6).map((x) => ({ name: x.displayName || x.username || 'Player', score: x.score }))
+  const [a, b] = await Promise.all([bloxity.leaderboardTop('best_shift', 6), bloxity.leaderboardTop('best_hard_shift', 6)])
+  if (!a.length && !b.length) return
+  lobby.props.boards.setLive(rows(a), rows(b))
+  lobby.props.boards.paintLeaders(S.state.bestShift, S.state.bestHard)
+}
+setTimeout(refreshBoards, 4000)
+setInterval(refreshBoards, 90000)
 function paintQuestBoard() {
   const s = S.secondsToMidnight()
   lobby.props.boards.paintQuests({ hours: Math.floor(s / 3600), minutes: Math.floor((s % 3600) / 60), seconds: s % 60, quests: S.questList() })
@@ -277,14 +329,20 @@ const playerGroup = new Group()
 scene.add(playerGroup)
 let avatar = null
 let animator = null
+let emotes = null
 let generation = 0
 let avatarReady = false
 
-function setAvatar(next) {
+let avatarKit = null // Boxity character-kit handle while the kit dresses the rig (else the manual loader did)
+function setAvatar(next, kit = null) {
   if (avatar) playerGroup.remove(avatar)
+  emotes?.stop()
+  avatarKit?.dispose?.()
+  avatarKit = kit
   disposeAnimator(animator)
   avatar = next
   playerGroup.add(avatar)
+  emotes = new EmoteLayer(avatar) // captured while the rig is in its bind pose
   animator = makeAnimator(avatar)
 }
 
@@ -296,11 +354,21 @@ async function loadAvatar() {
   try {
     const group = await loadBaseCharacter()
     if (mine !== generation) return
-    const equipped = bloxity.authState.user ? bloxity.getEquippedAvatar() : null
-    await attachEquippedAccessories(group, equipped, { skinTextureUrl: bloxity.getSkinTextureUrl() })
-    if (mine !== generation) return
-    applyProportions(group, bloxity.authState.user ? bloxity.getProportions() : null)
-    setAvatar(group)
+    // The platform character kit dresses the whole look from one outfit key (when Boxity has it on
+    // for this game); otherwise the manual loader below is the fallback.
+    const kit = bloxity.authState.user ? await bloxity.dressRig(THREE, GLTFLoader, group, bloxity.outfitKey()) : null
+    if (mine !== generation) {
+      kit?.dispose?.()
+      return
+    }
+    if (!kit) {
+      const equipped = bloxity.authState.user ? bloxity.getEquippedAvatar() : null
+      await attachEquippedAccessories(group, equipped, { skinTextureUrl: bloxity.getSkinTextureUrl() })
+      if (mine !== generation) return
+      applyProportions(group, bloxity.authState.user ? bloxity.getProportions() : null)
+    }
+    setAvatar(group, kit)
+    net.sendLook()
   } finally {
     if (mine === generation) avatarReady = true
   }
@@ -317,8 +385,25 @@ bloxity.subscribeAuth((s) => {
   }
 })
 bloxity.onAvatarChanged(loadAvatar)
-bloxity.onProportionsChanged(() => applyProportions(avatar, bloxity.getProportions()))
-bloxity.onRespawnRequest(respawn)
+bloxity.onProportionsChanged(() => {
+  if (avatarKit) avatarKit.update(bloxity.outfitKey()).then(() => net.sendLook())
+  else applyProportions(avatar, bloxity.getProportions())
+})
+
+// Boxity emotes (the portal draws the picker; null = stop) and overhead chat bubbles.
+bloxity.onEmote(async (id) => {
+  net.sendEmote(id) // the others play it too
+  if (!id) return emotes?.stop()
+  const clips = await bloxity.emoteClips()
+  emotes?.play(clips.get(id))
+})
+bloxity.onChat((m) => {
+  if (m.isGif) return
+  const who =m.isLocalPlayer ? playerGroup : (shift.active ? teamPlayers : remotePlayers).byBoxityId(m.userId)
+  if (who) bloxity.chatBubble(THREE, who, m)
+})
+bloxity.onBadgeEarned(() => sfx.reward())
+bloxity.onRespawnRequest(() => respawnHere())
 
 // Name + class tag over the player's head (the class is the role they picked).
 function makeTag() {
@@ -335,6 +420,11 @@ function makeTag() {
 makeTag()
 S.on('equip', makeTag)
 
+// The other players: everyone in the lobby, and only the team in a shift.
+const remotePlayers = createRemotePlayers(scene, { where: 'lobby' })
+const teamPlayers = createRemotePlayers(shift.scene, { where: 'team' })
+const mates = []
+
 // --- Modes + keys --------------------------------------------------------------
 onModeChanged((mode) => {
   playerGroup.visible = mode !== 'player' // first person: you are the camera
@@ -349,6 +439,8 @@ const respawnHere = () => {
 onKey('KeyR', respawnHere)
 onKey('Digit1', () => shift.active && shift.selectSlot('taser'))
 onKey('Digit2', () => shift.active && shift.selectSlot('soda'))
+onKey('Digit3', () => shift.active && shift.selectSlot('crucifix'))
+onKey('Digit4', () => shift.active && shift.selectSlot('ext'))
 onKey('KeyF', () => shift.active && shift.use())
 // Left click while the cursor is captured uses the held item (fires the taser).
 renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -371,6 +463,7 @@ const listener = { x: 0, y: 0, z: 0, yaw: 0 }
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1) // clamp huge frames (tab switch, breakpoint)
+  if (adPaused) return // an ad break is on screen: the game is frozen
 
   stepPhysics(dt) // runs the player controller + world at the fixed rate, interpolates bodies
   interpolatePlayer()
@@ -380,6 +473,12 @@ renderer.setAnimationLoop(() => {
   playerGroup.rotation.y = player.facing
   const speed = Math.hypot(player.velocity.x, player.velocity.z)
   animator?.update(dt, { grounded: player.grounded, speed, verticalVelocity: player.velocity.y, turn: 0 })
+  const moving = speed > 0.5 || !player.grounded
+  if (emotes?.active && moving) net.sendEmote(null) // walking off ends the emote for everyone
+  emotes?.update(dt, { moving })
+  net.sendPose(player.position.x, player.position.z, player.facing, speed)
+  remotePlayers.update(dt, !shift.active)
+  teamPlayers.update(dt, shift.active)
 
   // Footsteps, jumps, landings and the walking quests.
   const moved = Math.hypot(player.position.x - lastX, player.position.z - lastZ)
@@ -416,10 +515,14 @@ renderer.setAnimationLoop(() => {
 
   updateCamera(camera, dt)
   if (shift.active) {
+    if (net.online()) shift.setRemotePlayers(teamPlayers.list(mates))
     shift.update(dt)
     updateParticles(dt, clock.elapsedTime)
   } else {
-    lobby.update(dt, camera, player.position.x, player.position.z)
+    lobby.update(dt, camera, player.position.x, player.position.z, net.zones())
+    // Head-count notice for the zone the player stands in (highlighted: amber = harder).
+    const zin = launching ? null : lobby.zones.zoneAt(player.position.x, player.position.z)
+    hud.setCrew(zin && !lobby.zones.lockedFor(zin) && zin.count > 0 ? crewNotice(zin.def, zin.count) : null)
     lighting.update(dt, playerGroup.position)
 
     // Class zone by the bus: walking in opens the class picker once per visit.
@@ -463,6 +566,7 @@ renderer.setAnimationLoop(() => {
     if (avatarReady || readySince > 5) {
       shownLoading = false
       bloxity.notifyFirstFrame()
+      bloxity.adScreen('gameplay')
     }
   }
 })

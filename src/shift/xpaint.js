@@ -70,10 +70,27 @@ export function paintXrayScreen(c, { airport, mode = 'idle', progress = 0, items
   ctx.fillStyle = '#02040a'
   ctx.fillRect(0, 0, w, h)
   header(ctx, w, airport, 34, 24)
-  if (mode === 'idle' || mode === 'scan') {
-    bagIcon(ctx, w / 2, h * 0.5, 70, CYAN)
+  if (mode === 'idle' || mode === 'scan' || mode === 'run') {
+    bagIcon(ctx, w / 2, h * 0.5, 70, mode === 'run' ? 'rgba(34,211,238,0.35)' : CYAN)
     if (mode === 'scan') bar(ctx, w * 0.14, h * 0.78, w * 0.72, 30, progress)
-    else {
+    else if (mode === 'run') {
+      // Machine running with nothing in the tunnel: a sweeping detector line over an empty bay.
+      const sx = w * 0.12 + (w * 0.76) * progress
+      const gr = ctx.createLinearGradient(sx - 70, 0, sx, 0)
+      gr.addColorStop(0, 'rgba(34,211,238,0)')
+      gr.addColorStop(1, 'rgba(34,211,238,0.55)')
+      ctx.fillStyle = gr
+      ctx.fillRect(sx - 70, h * 0.22, 70, h * 0.56)
+      ctx.fillStyle = '#bff3ff'
+      ctx.fillRect(sx - 2, h * 0.22, 3, h * 0.56)
+      ctx.textAlign = 'center'
+      ctx.font = FONT(24, 700)
+      ctx.fillStyle = blink ? CYAN : 'rgba(34,211,238,0.55)'
+      ctx.fillText('X-RAY ACTIVE', w / 2, h * 0.82)
+      ctx.font = FONT(15, 600)
+      ctx.fillStyle = 'rgba(34,211,238,0.7)'
+      ctx.fillText('TUNNEL EMPTY  -  NO OBJECT DETECTED', w / 2, h * 0.9)
+    } else {
       ctx.fillStyle = blink ? CYAN : 'rgba(34,211,238,0.45)'
       ctx.font = FONT(22, 600)
       ctx.fillText('READY', w / 2, h * 0.82)
@@ -278,7 +295,7 @@ function bone(ctx, x1, y1, x2, y2, w) {
   }
 }
 
-function skeleton(ctx, cx, top, s, color, weird, item) {
+function skeleton(ctx, cx, top, s, color, weird, item, fakeArm = false) {
   ctx.strokeStyle = color
   ctx.fillStyle = color
   ctx.lineCap = 'round'
@@ -327,6 +344,26 @@ function skeleton(ctx, cx, top, s, color, weird, item) {
   const armSets = weird ? [0, 0.2] : [0]
   for (const d of [-1, 1]) {
     bone(ctx, cx, shY, cx + d * s * 0.3, shY, s * 0.03)
+    if (fakeArm && d === 1) {
+      // An artificial arm: no bone, a straight strut with a hinge and a clamp for a hand.
+      const ex = cx + s * 0.38
+      const ey = shY + s * 0.42
+      ctx.save()
+      ctx.shadowBlur = 0
+      ctx.strokeStyle = ctx.fillStyle = '#c9ced8'
+      ctx.setLineDash([s * 0.03, s * 0.02])
+      ctx.lineWidth = s * 0.02
+      ctx.beginPath()
+      ctx.moveTo(cx + s * 0.3, shY)
+      ctx.lineTo(ex, ey)
+      ctx.lineTo(ex + s * 0.05, ey + s * 0.4)
+      ctx.stroke()
+      ctx.setLineDash([])
+      for (const [x, y] of [[cx + s * 0.3, shY], [ex, ey], [ex + s * 0.05, ey + s * 0.4]]) ctx.fillRect(x - s * 0.025, y - s * 0.025, s * 0.05, s * 0.05)
+      ctx.strokeRect(ex + s * 0.01, ey + s * 0.4, s * 0.08, s * 0.1)
+      ctx.restore()
+      continue
+    }
     for (const k of armSets) {
       const ex = cx + d * s * (0.38 + k * 0.3)
       const ey = shY + s * (0.42 + k * 0.3)
@@ -368,8 +405,42 @@ function skeleton(ctx, cx, top, s, color, weird, item) {
   }
 }
 
-// mode: idle | scan | result; body: clean | item | anomaly
-export function paintKiosk(c, { airport, mode = 'idle', progress = 0, body = 'clean', t = 0 }) {
+// The hollow in the scanner: the outline of a body and nothing inside it.
+function hollowShape(ctx, cx, top, s, color, t) {
+  ctx.save()
+  ctx.strokeStyle = color
+  ctx.lineWidth = s * 0.018
+  ctx.setLineDash([s * 0.05, s * 0.035])
+  ctx.lineDashOffset = -t * 30
+  ctx.shadowColor = color
+  ctx.shadowBlur = 10
+  ctx.beginPath()
+  ctx.ellipse(cx, top + s * 0.18, s * 0.17, s * 0.2, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  roundRect(ctx, cx - s * 0.3, top + s * 0.42, s * 0.6, s * 0.9, s * 0.08)
+  ctx.stroke()
+  for (const d of [-1, 1]) {
+    roundRect(ctx, cx + d * s * 0.34 - s * 0.07, top + s * 0.44, s * 0.14, s * 0.95, s * 0.06)
+    ctx.stroke()
+    roundRect(ctx, cx + d * s * 0.14 - s * 0.09, top + s * 1.36, s * 0.18, s * 1.1, s * 0.06)
+    ctx.stroke()
+  }
+  ctx.setLineDash([])
+  ctx.shadowBlur = 0
+  // Static where the bones should be.
+  ctx.fillStyle = color
+  for (let i = 0; i < 70; i++) {
+    const a = Math.sin(i * 12.9898 + Math.floor(t * 9) * 78.233) * 43758.5453
+    const b = Math.sin(i * 39.346 + Math.floor(t * 9) * 11.135) * 24634.6345
+    ctx.globalAlpha = 0.25
+    ctx.fillRect(cx - s * 0.28 + (a - Math.floor(a)) * s * 0.56, top + s * 0.44 + (b - Math.floor(b)) * s * 0.86, 3, 2)
+  }
+  ctx.globalAlpha = 1
+  ctx.restore()
+}
+
+// mode: idle | scan | result; body: clean | item | anomaly | hollow | prosthetic
+export function paintKiosk(c, { airport, mode = 'idle', progress = 0, body = 'clean', t = 0, label = '' }) {
   const ctx = c.getContext('2d')
   const w = c.width
   const h = c.height
@@ -377,7 +448,17 @@ export function paintKiosk(c, { airport, mode = 'idle', progress = 0, body = 'cl
   ctx.fillRect(0, 0, w, h)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  if (mode !== 'result') {
+  if (mode === 'none') {
+    // The scanner was triggered with nobody inside the arch.
+    ctx.fillStyle = '#ff5a5a'
+    ctx.font = FONT(40)
+    ctx.fillText('NO SUBJECT', w / 2, h * 0.4)
+    ctx.font = FONT(22, 600)
+    ctx.fillStyle = 'rgba(255,120,120,0.85)'
+    ctx.fillText('STEP INTO THE ARCH', w / 2, h * 0.5)
+    ctx.fillText('AND TRY AGAIN', w / 2, h * 0.56)
+    shield(ctx, w / 2, h * 0.78, w * 0.12, '#ff5a5a')
+  } else if (mode !== 'result') {
     ctx.fillStyle = CYAN
     ctx.font = FONT(30)
     const words = airport.toUpperCase().split(' ')
@@ -399,9 +480,13 @@ export function paintKiosk(c, { airport, mode = 'idle', progress = 0, body = 'cl
       ctx.globalAlpha = 1
     }
   } else {
-    const weird = body === 'anomaly'
-    const color = weird ? '#ff3344' : '#38bdf8'
-    skeleton(ctx, w / 2, h * 0.06, h * 0.36, color, weird, body === 'item')
+    // body: clean | item | anomaly (too many bones) | hollow (none at all) | prosthetic (one arm is hardware)
+    const hollow = body === 'hollow'
+    const fake = body === 'prosthetic'
+    const weird = body === 'anomaly' || hollow
+    const color = weird ? '#ff3344' : fake ? '#ffb23d' : '#38bdf8'
+    if (hollow) hollowShape(ctx, w / 2, h * 0.06, h * 0.36, color, t)
+    else skeleton(ctx, w / 2, h * 0.06, h * 0.36, color, weird, body === 'item', fake)
     if (weird) {
       // Tear lines through the image.
       for (let i = 0; i < 6; i++) {
@@ -410,6 +495,16 @@ export function paintKiosk(c, { airport, mode = 'idle', progress = 0, body = 'cl
       }
     }
     scanlines(ctx, w, h, 0.12)
+    if (label) {
+      ctx.fillStyle = 'rgba(1,3,9,0.7)'
+      ctx.fillRect(0, h - 58, w, 58)
+      ctx.fillStyle = weird ? '#ff5a5a' : fake ? '#ffb23d' : CYAN
+      ctx.font = FONT(26, 700)
+      ctx.textAlign = 'center'
+      ctx.fillText(label.toUpperCase(), w / 2, h - 36)
+      ctx.font = FONT(15, 600)
+      ctx.fillText(hollow ? 'NO STRUCTURE FOUND' : weird ? 'ANOMALOUS STRUCTURE' : fake ? 'NON-ORGANIC LIMB' : body === 'item' ? 'CONCEALED OBJECT' : 'NO THREATS DETECTED', w / 2, h - 14)
+    }
   }
 }
 
@@ -598,10 +693,16 @@ export function paintHangSign(text, glyph = '') {
   roundRect(ctx, 8, 8, 496, 112, 10)
   ctx.stroke()
   ctx.fillStyle = '#fff'
-  ctx.font = FONT(64)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(`${glyph}${glyph ? ' ' : ''}${text}`, 256, 68)
+  const label = `${glyph}${glyph ? ' ' : ''}${text}`
+  let px = 64
+  ctx.font = FONT(px)
+  while (px > 24 && ctx.measureText(label).width > 450) {
+    px -= 2
+    ctx.font = FONT(px)
+  }
+  ctx.fillText(label, 256, 68)
   return c
 }
 
@@ -638,5 +739,176 @@ export function paintBelt(seed = 9) {
   }
   ctx.fillStyle = '#2a2c33'
   ctx.fillRect(0, 120, 128, 3)
+  return c
+}
+
+// --- Waiting area / corridor painters -----------------------------------------------------
+const FLIGHTS = [['GW 204', 'PORTMERE', '23:40'], ['GW 377', 'ASHFALL', '00:15'], ['GW 513', 'NORTHWICK', '00:50'], ['GW 128', 'LUMEN BAY', '01:20'], ['GW 666', '--------', 'CANCELLED']]
+
+// The big departures board in the waiting area. gate = closed | boarding | final.
+export function paintDepartures(c, { gate = 'closed', clock = '23:05', blink = false } = {}) {
+  const ctx = c.getContext('2d')
+  const w = c.width
+  const h = c.height
+  ctx.fillStyle = '#050a1c'
+  ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = '#13235e'
+  ctx.fillRect(0, 0, w, 76)
+  ctx.fillStyle = '#ffd21f'
+  ctx.font = FONT(46)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('DEPARTURES', 28, 40)
+  ctx.textAlign = 'right'
+  ctx.fillStyle = '#fff'
+  ctx.fillText(clock, w - 28, 40)
+  ctx.font = FONT(24, 600)
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#7aa2ff'
+  const cols = [28, 190, 520, 780]
+  ;['FLIGHT', 'DESTINATION', 'TIME', 'GATE / STATUS'].forEach((t, i) => ctx.fillText(t, cols[i], 106))
+  FLIGHTS.forEach((f, i) => {
+    const y = 158 + i * 58
+    const first = i === 0
+    ctx.fillStyle = first && gate !== 'closed' ? 'rgba(34,197,94,0.16)' : 'rgba(255,255,255,0.04)'
+    if (i % 2 === 0 || first) ctx.fillRect(14, y - 26, w - 28, 52)
+    ctx.font = FONT(30, 600)
+    ctx.fillStyle = '#fff'
+    ctx.fillText(f[0], cols[0], y)
+    ctx.fillText(f[1], cols[1], y)
+    ctx.fillText(f[2], cols[2], y)
+    let status = i === 1 ? 'GATE 2' : i === 2 ? 'DELAYED' : i === 3 ? 'ON TIME' : i === 4 ? 'CANCELLED' : 'GATE 1'
+    let color = status === 'DELAYED' || status === 'CANCELLED' ? '#ff5a5a' : '#4dff7a'
+    if (first) {
+      status = gate === 'boarding' ? 'BOARDING' : gate === 'final' ? 'FINAL CALL' : 'GATE 1'
+      color = gate === 'final' ? '#ff8a3d' : gate === 'boarding' ? '#4dff7a' : '#ffd21f'
+      if (gate !== 'closed' && !blink) color = '#0b3a1a'
+    }
+    ctx.fillStyle = color
+    ctx.fillText(status, cols[3], y)
+  })
+  scanlines(ctx, w, h, 0.07)
+}
+
+// The sign above the gate door.
+export function paintGateSign(c, state = 'closed') {
+  const ctx = c.getContext('2d')
+  const w = c.width
+  const h = c.height
+  const open = state === 'boarding'
+  ctx.fillStyle = '#0a1230'
+  ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = open ? '#16a34a' : '#b91c1c'
+  ctx.fillRect(0, h * 0.58, w, h * 0.42)
+  ctx.fillStyle = '#fff'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = FONT(h * 0.42)
+  ctx.fillText('GATE 1', w / 2, h * 0.3)
+  ctx.font = FONT(h * 0.26)
+  ctx.fillText(open ? 'NOW BOARDING' : 'GATE CLOSED', w / 2, h * 0.79)
+}
+
+// Vending machine front (rows of snacks and drinks).
+export function paintVending(seed = 3) {
+  const rand = mulberry32(seed)
+  const c = canvas(256, 384)
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#0b1020'
+  ctx.fillRect(0, 0, 256, 384)
+  const colors = ['#e11d2e', '#2563eb', '#f59e0b', '#16a34a', '#a855f7', '#f4f4f5', '#fb7185']
+  for (let r = 0; r < 5; r++) {
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'
+    ctx.fillRect(8, 20 + r * 66 + 50, 240, 4)
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = colors[Math.floor(rand() * colors.length)]
+      const tall = r < 2
+      roundRect(ctx, 14 + i * 39, 20 + r * 66 + (tall ? 4 : 18), 30, tall ? 46 : 32, 5)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'
+      ctx.fillRect(18 + i * 39, 24 + r * 66 + (tall ? 0 : 14), 4, tall ? 38 : 24)
+    }
+  }
+  return c
+}
+
+// Night view through a window (used behind the corridor windows): dark sky, far lights.
+export function paintNight(seed = 8) {
+  const rand = mulberry32(seed)
+  const c = canvas(512, 256)
+  const ctx = c.getContext('2d')
+  const g = ctx.createLinearGradient(0, 0, 0, 256)
+  g.addColorStop(0, '#05081a')
+  g.addColorStop(0.7, '#0d1c3c')
+  g.addColorStop(1, '#1a2f55')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 512, 256)
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${0.2 + rand() * 0.6})`
+    ctx.fillRect(rand() * 512, rand() * 120, 1.5, 1.5)
+  }
+  ctx.fillStyle = '#060912'
+  for (let i = 0; i < 14; i++) ctx.fillRect(i * 38 + rand() * 12, 190 - rand() * 40, 30 + rand() * 10, 80)
+  for (let i = 0; i < 90; i++) {
+    ctx.fillStyle = rand() < 0.7 ? '#ffd27a' : '#8fd0ff'
+    ctx.fillRect(rand() * 512, 170 + rand() * 80, 2, 2)
+  }
+  return c
+}
+
+// Menu board over the cafe counter.
+export function paintMenu() {
+  const c = canvas(512, 256)
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#17110d'
+  ctx.fillRect(0, 0, 512, 256)
+  ctx.strokeStyle = '#d4a257'
+  ctx.lineWidth = 6
+  ctx.strokeRect(8, 8, 496, 240)
+  ctx.fillStyle = '#f2c477'
+  ctx.font = FONT(44)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('NIGHT OWL CAFE', 256, 50)
+  ctx.font = FONT(26, 600)
+  ctx.textAlign = 'left'
+  ;[['Espresso', '2.5'], ['Latte', '3.5'], ['Hot Chocolate', '3.0'], ['Croissant', '2.8'], ['Sandwich', '5.5']].forEach(([n, p], i) => {
+    ctx.fillStyle = '#f5e6c8'
+    ctx.fillText(n, 40, 104 + i * 30)
+    ctx.textAlign = 'right'
+    ctx.fillText(p, 472, 104 + i * 30)
+    ctx.textAlign = 'left'
+  })
+  return c
+}
+
+// Wayfinding sign for the corridor wall: big arrow plus text.
+export function paintWayfinding(text, dir = 'right') {
+  const c = canvas(512, 160)
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#1d4ed8'
+  roundRect(ctx, 0, 0, 512, 160, 16)
+  ctx.fill()
+  ctx.fillStyle = '#fff'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.font = FONT(58)
+  ctx.fillText(text, 36, 82)
+  ctx.save()
+  ctx.translate(440, 80)
+  if (dir === 'left') ctx.scale(-1, 1)
+  if (dir === 'down') ctx.rotate(Math.PI / 2)
+  ctx.lineWidth = 16
+  ctx.strokeStyle = '#fff'
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(-34, 0)
+  ctx.lineTo(34, 0)
+  ctx.moveTo(8, -28)
+  ctx.lineTo(36, 0)
+  ctx.lineTo(8, 28)
+  ctx.stroke()
+  ctx.restore()
   return c
 }

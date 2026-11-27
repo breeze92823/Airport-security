@@ -28,10 +28,18 @@ const fresh = () => ({
   boostUntil: 0, // ms epoch, Double Pay
   vaultAt: 0, // ms epoch of the last collect
   bestShift: 0,
+  bestEndless: 0, // furthest shift finished in an Endless run (local save)
+  bestAccuracy: 0, // best share of right calls in an Endless shift, 0..100
   bestHard: 0,
   quests: { day: '', list: [] }, // [{ id, progress, done }]
   statuesSeen: [],
   totalEarned: 0,
+  crashOuts: 0, // times the fear meter filled on a shift
+  trust: { mo: 0, dez: 0, priya: 0 }, // -3..+3: what each coworker thinks of you (shift/coworkers.js)
+  away: {}, // coworker id -> shifts until they come back after walking out
+  badges: [],
+  // The man who remembers (shift/killer.js): visits so far, how each one went, when he is back.
+  killer: { met: 0, log: [], affinity: 0, escaped: 0, next: 0, ended: null, letterAt: 0, letterRead: false },
 })
 
 export const state = fresh()
@@ -53,7 +61,49 @@ function save() {
     } catch {
       // Ignore.
     }
+    emit('save') // net.js pushes the save to the game server (signed-in players)
   }, 250)
+}
+
+// --- Server sync (net.js) ---
+// The fields the server stores (Airport-security-backend/src/sanitize.ts); `statuesSeen` rides along.
+const SAVED_KEYS = ['cash', 'owned', 'equipped', 'gear', 'perks', 'boostUntil', 'vaultAt', 'bestShift', 'bestHard', 'shifts', 'quests', 'statuesSeen', 'totalEarned']
+// Tells every listener the whole save changed (the cash counter follows state.cash on its own).
+function announceAll() {
+  for (const e of ['owned', 'equip', 'perks', 'boost', 'shift', 'quests', 'rewards']) emit(e, e === 'equip' ? state.equipped : undefined)
+}
+export function snapshot() {
+  const out = {}
+  for (const k of SAVED_KEYS) out[k] = state[k]
+  return out
+}
+// Replaces the progress with the server's save (what the server has wins over this browser's copy).
+// Counters that only go up keep the larger value so a stale server doc can't undo local progress
+// that was never pushed.
+export function hydrate(doc) {
+  const keep = { bestShift: state.bestShift, bestHard: state.bestHard, shifts: state.shifts, totalEarned: state.totalEarned }
+  Object.assign(state, fresh())
+  for (const k of SAVED_KEYS) if (doc[k] !== undefined) state[k] = doc[k]
+  for (const k of Object.keys(keep)) state[k] = Math.max(state[k] ?? 0, keep[k] ?? 0)
+  if (!state.owned.includes('rookie')) state.owned.unshift('rookie')
+  rollQuests()
+  save()
+  emit('hydrate')
+  announceAll()
+}
+// A different account signed in: nothing of the previous one may carry over.
+export function resetProgress() {
+  Object.assign(state, fresh())
+  rollQuests()
+  save()
+  emit('hydrate')
+  announceAll()
+}
+// Double Pay until `ms` (epoch), as decided by the server after a verified rewarded ad.
+export function setBoostUntil(ms) {
+  state.boostUntil = Math.max(state.boostUntil, ms)
+  save()
+  emit('boost', state.boostUntil)
 }
 
 export const boostActive = () => Date.now() < state.boostUntil
@@ -264,7 +314,90 @@ export function tickSession(dt) {
   }
 }
 
+// --- Coworkers (local save only: the server does not store these) ---
+export function setTrust(id, v) {
+  state.trust = { ...(state.trust ?? {}), [id]: Math.max(-3, Math.min(3, v)) }
+  save()
+}
+export function setAway(id, shifts) {
+  state.away = { ...(state.away ?? {}), [id]: shifts }
+  save()
+}
+// Returns true the first time a badge is earned.
+export function addBadge(id) {
+  state.badges ??= []
+  if (state.badges.includes(id)) return false
+  state.badges.push(id)
+  save()
+  return true
+}
+// --- Endless runs (local save only) ---
+// Returns { furthest, accuracy }: which of the two records this shift just beat.
+export function recordEndless(n, accuracy) {
+  const out = { furthest: n > (state.bestEndless ?? 0), accuracy: accuracy > (state.bestAccuracy ?? 0) }
+  state.bestEndless = Math.max(state.bestEndless ?? 0, n)
+  state.bestAccuracy = Math.max(state.bestAccuracy ?? 0, accuracy)
+  state.shifts = (state.shifts ?? 0) + 1
+  save()
+  return out
+}
+// --- The killer who remembers (local save only) ---
+const KILLER_WEIGHT = { kind: 1, calm: 0, rude: -1, hurt: -2, caught: -1, ignored: -2 }
+const KILLER_DEFAULTS = { met: 0, log: [], affinity: 0, escaped: 0, next: 0, ended: null, letterAt: 0, letterRead: false }
+// Always the same object (older saves are topped up in place), so callers can hold on to it.
+export function killerState() {
+  const k = (state.killer ??= {})
+  for (const key in KILLER_DEFAULTS) if (!(key in k)) k[key] = Array.isArray(KILLER_DEFAULTS[key]) ? [] : KILLER_DEFAULTS[key]
+  return k
+}
+// One visit is over: entry = kind | calm | rude | hurt | caught | ignored; he is back `gap` shifts later.
+export function killerVisit(entry, shiftN, gap) {
+  const k = killerState()
+  k.met++
+  k.log = [...k.log, entry].slice(-24)
+  k.affinity = Math.max(-5, Math.min(5, k.log.reduce((a, e) => a + (KILLER_WEIGHT[e] ?? 0), 0)))
+  if (entry === 'caught') k.escaped++
+  k.next = shiftN + gap
+  save()
+  return k
+}
+export function setKiller(patch) {
+  Object.assign(killerState(), patch)
+  save()
+}
+// End of a finished shift: grudges fade by one, whoever walked out is a shift closer to coming
+// back (at -1), and a shift with no mistakes wins over whoever likes you least.
+export function tickCoworkers(clean) {
+  const trust = { mo: 0, dez: 0, priya: 0, ...(state.trust ?? {}) }
+  const away = { ...(state.away ?? {}) }
+  for (const id of Object.keys(trust)) {
+    if (away[id] > 0) {
+      away[id]--
+      if (away[id] <= 0) {
+        delete away[id]
+        trust[id] = -1
+      }
+      continue
+    }
+    if (trust[id] < 0) trust[id]++
+  }
+  if (clean) {
+    const here = Object.keys(trust).filter((id) => !(away[id] > 0))
+    here.sort((a, b) => trust[a] - trust[b])
+    if (here.length && trust[here[0]] < 3) trust[here[0]]++
+  }
+  state.trust = trust
+  state.away = away
+  save()
+}
+
+export function recordCrashOut() {
+  state.crashOuts = (state.crashOuts ?? 0) + 1
+  save()
+}
+
 export function recordShift(n, hard) {
+  state.shifts += 1
   if (hard) state.bestHard = Math.max(state.bestHard, n)
   else state.bestShift = Math.max(state.bestShift, n)
   save()

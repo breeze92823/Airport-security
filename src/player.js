@@ -111,7 +111,7 @@ function step(dt) {
 
   // Jump: buffered a little before landing, and allowed a little after leaving a ledge.
   if (inputState.jump) {
-    jumpQueued = PHYSICS.jumpBuffer
+    jumpQueued = speedScale > 0 ? PHYSICS.jumpBuffer : 0 // frozen (speed 0): no jumping either
     inputState.jump = false
   }
   sinceGrounded = player.grounded ? 0 : sinceGrounded + dt

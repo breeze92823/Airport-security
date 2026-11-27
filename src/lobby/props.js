@@ -28,6 +28,8 @@ import { AIRPORT_NAME, CLASSES, CRATES, LOBBY, STATUES } from '../config.js'
 import { label, neon, put, setNeonColor, solidBox } from '../propkit.js'
 import { beam, lightPool, mat, mats, rbox } from './kit.js'
 import { buildFigure } from './figure.js'
+import { makeAnimator } from '../avatar/animator.js'
+import { makeLife } from '../avatar/life.js'
 import { paintBusLivery, paintGiftBoard, paintLeaderboard, paintMarquee, paintMoon, paintPriceTag, paintQuestBoard, paintRadial, paintTeaser, slantText, FONT, roundRect, tex } from './paint.js'
 
 const italic = (px = 96) => `italic 700 ${px}px Fredoka, "Arial Black", sans-serif`
@@ -226,8 +228,12 @@ function buildStall(root, out, add, addLight, createEmitter) {
   clerk.userData.dynamic = true
   clerk.position.set(0, 0.35, D / 2 - 2.6)
   g.add(clerk)
+  const clerkAnim = makeAnimator(clerk)
+  const clerkLife = makeLife(clerk, { persona: 'cheerful' })
   out.updaters.push((dt, t) => {
     clerk.rotation.y = Math.sin(t * 0.4) * 0.35
+    clerkAnim.update(dt, { grounded: true, speed: 0, verticalVelocity: 0, turn: 0 })
+    clerkLife.update(dt, t, {})
   })
   out.loops.push({ kind: 'neon', ...xyz(g.world(0, 2, D / 2)), radius: 16, level: 0.6 })
 }
@@ -641,10 +647,17 @@ function buildBoards(root, out, add, playerName) {
   root.add(t1, t2, t3, t4)
   const crew = [['Officer Vance', 31], ['M. Okafor', 27], ['R. Delgado', 24], ['Priya K.', 22], ['J. Lindqvist', 19], ['Tomasz B.', 17]]
   const crewHard = [['Night Owl Hale', 12], ['S. Moreau', 9], ['Officer Vance', 8], ['Kenji A.', 7], ['L. Brandt', 5], ['Ada F.', 4]]
+  // Real standings from Boxity's leaderboards (setLive); the made-up crew only fills in until they exist.
+  const live = { shift: [], hard: [] }
+  boards.setLive = (shift, hard) => {
+    live.shift = shift
+    live.hard = hard
+  }
+  const rowsOf = (real, fake) => (real.length ? real : fake.map(([name, score]) => ({ name, score })))
   boards.paintLeaders = (best, bestHard) => {
     const me = playerName()
-    paintLeaderboard(boards.shift.face.canvas, { title: boards.shift.title, rows: crew.map(([name, score]) => ({ name, score })), you: { name: me, score: best }, accent: boards.shift.accent })
-    paintLeaderboard(boards.hard.face.canvas, { title: boards.hard.title, rows: crewHard.map(([name, score]) => ({ name, score })), you: { name: me, score: bestHard }, accent: boards.hard.accent, skull: true })
+    paintLeaderboard(boards.shift.face.canvas, { title: boards.shift.title, rows: rowsOf(live.shift, crew), you: { name: me, score: best }, accent: boards.shift.accent })
+    paintLeaderboard(boards.hard.face.canvas, { title: boards.hard.title, rows: rowsOf(live.hard, crewHard), you: { name: me, score: bestHard }, accent: boards.hard.accent, skull: true })
     boards.shift.face.texture.needsUpdate = true
     boards.hard.face.texture.needsUpdate = true
   }

@@ -1,18 +1,23 @@
 // The lobby crew: a handful of NPC officers in different class outfits who
 // stroll between points of interest (the stall, vault, statues, quest board,
-// the bus) and sometimes step into a shift zone, so the zones fill up and
-// launch on their own. Movement is simple steering with obstacle avoidance
+// the bus). They are scenery: they never step into a shift zone and never count
+// as players (zones hold real players only). Movement is simple steering with obstacle avoidance
 // (no physics bodies); the shared procedural animator walks them.
 import { Group } from 'three'
 import { CLASSES, LOBBY, STATUES } from '../config.js'
 import { label } from '../propkit.js'
 import { makeAnimator } from '../avatar/animator.js'
+import { makeLife } from '../avatar/life.js'
+import { sfx } from '../audio.js'
 import { buildFigure } from './figure.js'
 
 const NAMES = ['Maya', 'Dev', 'Rosa', 'Theo', 'Ivan', 'Lena', 'Omar', 'Kit']
 const WALK = 2.6
 
 export function createNpcs(root, { zones, bursts, count = 7, obstacles }) {
+  const listener = { x: 0, z: 0 }
+  const hear = (x, z) => Math.max(0, 1 - Math.hypot(x - listener.x, z - listener.z) / 26) ** 1.6
+  const PERSONAS = ['cheerful', 'stern', 'chatty', 'calm', 'alert', 'tired', 'impatient']
   const L = LOBBY
   const spots = [
     { x: L.stall.x - 6, z: L.stall.z - 2, kind: 'stall' },
@@ -49,6 +54,9 @@ export function createNpcs(root, { zones, bursts, count = 7, obstacles }) {
       g,
       fig,
       animator: makeAnimator(fig),
+      life: null,
+      stepPh: 0,
+      pitch: 0.85 + Math.random() * 0.45,
       x: start.x + (Math.random() - 0.5) * 2,
       z: start.z + (Math.random() - 0.5) * 2,
       yaw: Math.random() * 6,
@@ -57,44 +65,34 @@ export function createNpcs(root, { zones, bursts, count = 7, obstacles }) {
       wait: 1 + Math.random() * 4,
       active: true,
       respawnT: 0,
+      waveCd: Math.random() * 10,
       zone: null,
       dog: fig.userData.dog,
     }
+    n.life = makeLife(fig, {
+      persona: PERSONAS[(i * 2 + 1) % PERSONAS.length],
+      onSound: (name) => {
+        const v = hear(n.x, n.z)
+        if (v > 0.05) sfx[name]?.(n.pitch, v)
+      },
+    })
     npcs.push(n)
   }
 
   const pickTarget = (n) => {
-    // ~35%: try to join a shift zone that has room.
-    if (Math.random() < 0.35) {
-      const open = zones.zones.filter((z) => zones.hasRoom(z))
-      if (open.length) {
-        const z = open[Math.floor(Math.random() * open.length)]
-        n.zone = z
-        return { x: z.def.x + (Math.random() - 0.5) * 4, z: z.def.z + (Math.random() - 0.5) * 3 }
-      }
-    }
-    n.zone = null
     const s = spots[Math.floor(Math.random() * spots.length)]
     return { x: s.x + (Math.random() - 0.5) * 2.4, z: s.z + (Math.random() - 0.5) * 2.4 }
   }
 
   const busDoor = { x: L.bus.x + 2.6, z: L.bus.z - 2.6 }
+  // The crew walks around the shift zones (a circle over each), never through them.
+  const avoid = [...obstacles, ...zones.zones.map((z) => ({ x: z.def.x, z: z.def.z, r: Math.hypot(L.zoneSize.w, L.zoneSize.d) / 2 }))]
 
   return {
     list: npcs,
-    // Called when a zone launches with these NPCs inside: they beam out and
-    // come back later out of the shuttle bus.
-    launched(list) {
-      for (const n of list) {
-        bursts.beam(n.x, 0.2, n.z, '#ffe07a', 40)
-        n.active = false
-        n.g.visible = false
-        n.respawnT = 8 + Math.random() * 10
-        n.zone = null
-        n.target = null
-      }
-    },
-    update(dt, t) {
+    update(dt, t, px = listener.x, pz = listener.z) {
+      listener.x = px
+      listener.z = pz
       for (const n of npcs) {
         if (!n.active) {
           n.respawnT -= dt
@@ -110,19 +108,17 @@ export function createNpcs(root, { zones, bursts, count = 7, obstacles }) {
         }
         let moving = false
         if (n.target) {
-          // A zone that started launching / filled up while walking: re-pick.
-          if (n.zone && !zones.hasRoom(n.zone) && !n.zone.npcs.has(n)) n.target = pickTarget(n)
           let dx = n.target.x - n.x
           let dz = n.target.z - n.z
           const d = Math.hypot(dx, dz)
           if (d < 0.35) {
             n.target = null
-            n.wait = n.zone ? 30 : 3 + Math.random() * 7
+            n.wait = 3 + Math.random() * 7
           } else {
             dx /= d
             dz /= d
             // Steer around obstacles (circles).
-            for (const o of obstacles) {
+            for (const o of avoid) {
               const ox = n.x - o.x
               const oz = n.z - o.z
               const od = Math.hypot(ox, oz)
@@ -153,6 +149,29 @@ export function createNpcs(root, { zones, bursts, count = 7, obstacles }) {
         n.g.position.set(n.x, 0, n.z)
         n.g.rotation.y = n.yaw
         n.animator?.update(dt, { grounded: true, speed: n.speed, verticalVelocity: 0, turn: 0 })
+        if (moving && n.animator) {
+          const ph = Math.floor(n.animator.phase / Math.PI)
+          if (ph !== n.stepPh) {
+            n.stepPh = ph
+            const v = hear(n.x, n.z)
+            if (v > 0.04) sfx.stepFar('asphalt', v * 0.9)
+          }
+        }
+        // Wave at the player when they pass close by.
+        const pd = Math.hypot(listener.x - n.x, listener.z - n.z)
+        if (!moving && pd < 5 && pd > 1 && n.waveCd <= 0) {
+          n.waveCd = 18 + Math.random() * 10
+          n.life.wave()
+          n.life.talk(0.6)
+          sfx.hmm?.(n.pitch, hear(n.x, n.z))
+        }
+        n.waveCd -= dt
+        let rel = null
+        if (!moving && pd < 9) {
+          rel = Math.atan2(listener.x - n.x, listener.z - n.z) - n.yaw
+          rel = Math.atan2(Math.sin(rel), Math.cos(rel))
+        }
+        n.life.update(dt, t, { moving, seated: false, lookAt: rel })
         if (n.dog?.userData.tail) n.dog.userData.tail.rotation.y = Math.sin(t * 9) * 0.5
       }
     },

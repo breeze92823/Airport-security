@@ -966,3 +966,116 @@
     bottom: calc(var(--safe-b) + 52px);
   }
 }
+
+/* --- Zone head-count notice (crew.js): amber = harder, green = full crew ------------- */
+.hud-crew {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + clamp(120px, 24vh, 200px));
+  transform: translate(-50%, 12px) scale(0.96);
+  width: min(92vw, 560px);
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2vmin, 14px);
+  padding: clamp(8px, 1.6vmin, 14px) clamp(10px, 2.2vmin, 18px);
+  border-radius: 14px;
+  border: 3px solid #8a4b00;
+  background: linear-gradient(180deg, #ffc23a, #ff9c1a);
+  color: #2b1600;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 0 26px rgba(255, 170, 30, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 3;
+}
+.hud-crew.on {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.hud-crew.warn.on {
+  animation: crew-pulse 1.6s ease-in-out infinite;
+}
+.hud-crew.good {
+  border-color: #0d6b38;
+  background: linear-gradient(180deg, #3ddc84, #1faa5c);
+  color: #04240f;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 0 26px rgba(50, 220, 130, 0.5);
+}
+.hud-crew.pop {
+  animation: crew-pop 0.35s ease-out;
+}
+.hud-crew i {
+  flex: none;
+  font-style: normal;
+  font-size: clamp(24px, 5.5vmin, 40px);
+  line-height: 1;
+}
+.hud-crew h4 {
+  margin: 0;
+  font-size: clamp(14px, 2.8vmin, 21px);
+  font-style: italic;
+  letter-spacing: 0.04em;
+}
+.hud-crew p {
+  margin: 2px 0 0;
+  font-size: clamp(11.5px, 2.1vmin, 15px);
+  font-weight: 600;
+  line-height: 1.25;
+}
+@keyframes crew-pulse {
+  50% {
+    box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 0 44px rgba(255, 190, 40, 0.95);
+  }
+}
+@keyframes crew-pop {
+  0% {
+    transform: translate(-50%, 0) scale(1.08);
+  }
+  100% {
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-crew.warn.on,
+  .hud-crew.pop {
+    animation: none;
+  }
+}
+.hud-launch .l0 {
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 6px 14px;
+  border-radius: 10px;
+  max-width: min(92vw, 620px);
+  opacity: 1;
+}
+.hud-launch .l0:empty {
+  display: none;
+}
+.hud-launch .l0.warn {
+  background: #ffb020;
+  color: #2b1600;
+}
+.hud-launch .l0.good {
+  background: #22b765;
+  color: #fff;
+}
+/* Touch: the thumbs own the bottom of the screen, so the notice sits at the top instead. */
+.touch-ui .hud-crew {
+  bottom: auto;
+  top: calc(var(--safe-t) + var(--top-left-safe, 0px) + clamp(8px, 2.4vh, 22px));
+}
+@media (orientation: portrait) {
+  /* Left of the side-button column, under the cash counter. */
+  .touch-ui .hud-crew,
+  .touch-ui .hud-crew.on {
+    top: calc(var(--safe-t) + var(--top-left-safe, 0px) + clamp(56px, 9vh, 84px));
+    left: calc(var(--safe-l, 0px) + 8px);
+    right: calc(var(--safe-r, 0px) + clamp(46px, 12vmin, 62px) + 20px);
+    width: auto;
+    transform: none;
+  }
+  .touch-ui .hud-crew.pop {
+    animation: none;
+  }
+}

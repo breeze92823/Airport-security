@@ -27,7 +27,9 @@ import { neon, solidBox } from '../propkit.js'
 import { rbox } from '../lobby/kit.js'
 import * as P from './paint.js'
 import { DOOR_H, DOOR_HW, DOOR_X, buildExitDoor } from './door.js'
-import { buildSecurityHall } from './security.js'
+import { SEC, buildSecurityHall } from './security.js'
+import { buildTerminal } from './terminal.js'
+import { buildScreenRoom } from './screenroom.js'
 
 const mat = (color, roughness = 0.6, metalness = 0, extra = {}) => new MeshStandardMaterial({ color, roughness, metalness, ...extra })
 // Z-fighting guard for anything flat laid on another surface (posters, screens, carpet,
@@ -195,7 +197,17 @@ export function buildRoom(root, { preset }) {
   }
   // Side and back walls of the room.
   wallBox(T, R.height, D + T * 2, M.plaster, R.minX - T / 2, R.height / 2, 0)
-  wallBox(T, R.height, D + T * 2, M.plaster, R.maxX + T / 2, R.height / 2, 0)
+  // Right wall, with the staff doorway into the screening room (screenroom.js).
+  const SCR = SHIFT.screening
+  {
+    const z0 = R.minZ - T
+    const z1 = R.maxZ + T
+    const a = SCR.staffDoorZ - SCR.doorHW
+    const b = SCR.staffDoorZ + SCR.doorHW
+    wallBox(T, R.height, a - z0, M.plaster, R.maxX + T / 2, R.height / 2, (z0 + a) / 2)
+    wallBox(T, R.height, z1 - b, M.plaster, R.maxX + T / 2, R.height / 2, (b + z1) / 2)
+    wallBox(T, R.height - SCR.doorH, b - a, M.plaster, R.maxX + T / 2, (R.height + SCR.doorH) / 2, SCR.staffDoorZ)
+  }
   // Back wall with the staff exit opening (door built in door.js).
   {
     const a = DOOR_X - DOOR_HW
@@ -205,8 +217,26 @@ export function buildRoom(root, { preset }) {
     wallBox(b - a, R.height - DOOR_H, T, M.plaster, DOOR_X, (R.height + DOOR_H) / 2, R.maxZ + T / 2)
   }
   // Hall walls (white).
-  wallBox(T, H.height, HD, M.hallWall, R.minX - T / 2, H.height / 2, (R.minZ - T + H.minZ) / 2)
-  wallBox(T, H.height, HD, M.hallWall, R.maxX + T / 2, H.height / 2, (R.minZ - T + H.minZ) / 2)
+  {
+    // Left wall of the check-in hall, with the opening to the passenger corridor.
+    const z0 = H.minZ
+    const z1 = R.minZ - T
+    const oa = SEC.hallOpenZ - 1.2
+    const ob = SEC.hallOpenZ + 1.2
+    wallBox(T, H.height, oa - z0, M.hallWall, R.minX - T / 2, H.height / 2, (z0 + oa) / 2)
+    wallBox(T, H.height, z1 - ob, M.hallWall, R.minX - T / 2, H.height / 2, (ob + z1) / 2)
+    wallBox(T, H.height - 2.6, ob - oa, M.hallWall, R.minX - T / 2, (H.height + 2.6) / 2, SEC.hallOpenZ)
+  }
+  {
+    // Right wall of the hall, with the suspects' doorway into the screening room.
+    const z0 = H.minZ
+    const z1 = R.minZ - T
+    const a = SCR.suspectDoorZ - SCR.doorHW
+    const b = SCR.suspectDoorZ + SCR.doorHW
+    wallBox(T, H.height, a - z0, M.hallWall, R.maxX + T / 2, H.height / 2, (z0 + a) / 2)
+    wallBox(T, H.height, z1 - b, M.hallWall, R.maxX + T / 2, H.height / 2, (b + z1) / 2)
+    wallBox(T, H.height - SCR.doorH, b - a, M.hallWall, R.maxX + T / 2, (H.height + SCR.doorH) / 2, SCR.suspectDoorZ)
+  }
   // Back hall wall with the entrance: two segments + header.
   wallBox(W / 2 - 1.6, H.height, T, M.hallWall, -(W / 2 + 1.6) / 2, H.height / 2, H.minZ - T / 2)
   wallBox(W / 2 - 1.6, H.height, T, M.hallWall, (W / 2 + 1.6) / 2, H.height / 2, H.minZ - T / 2)
@@ -227,7 +257,12 @@ export function buildRoom(root, { preset }) {
     void inside
   }
   band(D - 0.06, R.minX + 0.012, 0, Math.PI / 2)
-  band(D - 0.06, R.maxX - 0.012, 0, -Math.PI / 2)
+  {
+    const a = SCR.staffDoorZ - SCR.doorHW - 0.1 // stop at the door frame
+    const b = SCR.staffDoorZ + SCR.doorHW + 0.1
+    band(a - (R.minZ + 0.03), R.maxX - 0.012, (R.minZ + 0.03 + a) / 2, -Math.PI / 2)
+    band(R.maxZ - 0.03 - b, R.maxX - 0.012, (b + R.maxZ - 0.03) / 2, -Math.PI / 2)
+  }
   {
     const a = DOOR_X - DOOR_HW - 0.19 // stop at the architrave
     const b = DOOR_X + DOOR_HW + 0.19
@@ -236,8 +271,18 @@ export function buildRoom(root, { preset }) {
   }
   for (let i = 0; i < cuts.length - 1; i += 2) band(cuts[i + 1] - cuts[i], (cuts[i] + cuts[i + 1]) / 2, R.minZ + 0.012, 0, 2.95)
   // Hall bands (navy and bright blue, like the terminal).
-  band(HD - 0.06, R.minX + 0.012, (R.minZ - T + H.minZ) / 2, Math.PI / 2, 1.0)
-  band(HD - 0.06, R.maxX - 0.012, (R.minZ - T + H.minZ) / 2, -Math.PI / 2, 1.0)
+  {
+    const oa = SEC.hallOpenZ - 1.2
+    const ob = SEC.hallOpenZ + 1.2
+    band(oa - H.minZ - 0.03, R.minX + 0.012, (H.minZ + oa) / 2, Math.PI / 2, 1.0)
+    band(R.minZ - T - ob - 0.03, R.minX + 0.012, (ob + R.minZ - T) / 2, Math.PI / 2, 1.0)
+  }
+  {
+    const a = SCR.suspectDoorZ - SCR.doorHW - 0.1
+    const b = SCR.suspectDoorZ + SCR.doorHW + 0.1
+    band(a - (H.minZ + 0.03), R.maxX - 0.012, (H.minZ + 0.03 + a) / 2, -Math.PI / 2, 1.0)
+    if (R.minZ - T - 0.03 - b > 0.05) band(R.minZ - T - 0.03 - b, R.maxX - 0.012, (b + R.minZ - T - 0.03) / 2, -Math.PI / 2, 1.0)
+  }
   for (let i = 0; i < cuts.length - 1; i += 2) band(cuts[i + 1] - cuts[i], (cuts[i] + cuts[i + 1]) / 2, R.minZ - T - 0.012, Math.PI, 1.0)
 
   // --- Service windows ---
@@ -332,7 +377,7 @@ export function buildRoom(root, { preset }) {
   const faceLeft = -Math.PI / 2
   // Lockdown panel with the red mushroom button.
   const lock = new Group()
-  lock.position.set(RX, 1.62, -4.7)
+  lock.position.set(RX, 1.62, SHIFT.lockZ) // just clear of the screening-room door
   lock.rotation.y = faceLeft
   root.add(lock)
   box(0.62, 0.8, 0.06, M.black, 0, 0, 0.0, { parent: lock, r: 0.02 })
@@ -475,13 +520,16 @@ export function buildRoom(root, { preset }) {
     blinkers.push(b)
   }
   box(0.7, 0.025, 0.22, M.black, -0.5, 0.96, 0.2, { parent: camDesk })
-  camDesk.userData.screen = { canvas: camScreenC, tex: camScreenTex }
+  camDesk.userData.screen = { canvas: camScreenC, tex: camScreenTex, mat: camScreenMat }
 
   // Staff exit: a real steel door in an opening, swinging out into a vestibule.
   const exitDoor = buildExitDoor(root, { R, T, O, M, add, box, decal })
   const door = exitDoor.hinge
   // The X-ray screening hall behind the back wall.
   const hall = buildSecurityHall(root, { R, T, M, add, box, solid, decal, airport })
+  // The passenger corridor, waiting area, gate, jet bridge and apron.
+  const terminal = buildTerminal(root, { R, T, H, M, add, box, solid, decal, airport })
+  hall.lights.push(...terminal.lights)
   picture(P.paintSign('STAFF EXIT', { w: 512, h: 128, bg: '#13235e', px: 60 }), 1.0, 0.25, DOOR_X, 2.62, BZ - 0.01, Math.PI)
   const exitMat = decal(neon('#36ff7a', 2.4))
   const exitC = P.paintSign('EXIT', { w: 256, h: 96, bg: '#0a5a2a', fg: '#e8ffe8', px: 60 })
@@ -563,13 +611,69 @@ export function buildRoom(root, { preset }) {
   picture(P.paintPoster('TAKE A\nBREATH', 'Long night? Slow down.\nCount to four.', 'cloud'), 0.8, 1.06, R.maxX - 0.02, 2.0, -14.5, -Math.PI / 2)
   picture(P.paintPoster('KEEP YOUR\nEYES OPEN', 'If a passenger looks\nwrong, they are wrong.', 'eye'), 0.8, 1.06, R.maxX - 0.02, 2.0, -16.3, -Math.PI / 2)
   const hallCork = P.paintCork(512, 300, 91, 3)
-  picture(hallCork, 1.7, 1.0, R.minX + 0.02, 2.2, -10.0, Math.PI / 2, { roughness: 0.95 })
+  picture(hallCork, 1.7, 1.0, R.minX + 0.02, 2.2, -19.4, Math.PI / 2, { roughness: 0.95 })
   // Gates sign + entrance doors.
   picture(P.paintSign('GATES', { w: 512, h: 128, bg: '#13235e', px: 64, plane: true }), 1.8, 0.45, 0, 3.15, H.minZ + 0.02, 0)
-  for (const s of [-1, 1]) {
-    box(1.5, 2.55, 0.06, M.frame, s * 0.78, 1.28, H.minZ - 0.1)
-    add(new PlaneGeometry(1.3, 2.3), mat('#0a1224', 0.05, 0.6, { envMapIntensity: 1.4 }), s * 0.78, 1.22, H.minZ - 0.06, { shadow: false })
-    box(0.05, 0.6, 0.05, M.steel, s * 0.1, 1.1, H.minZ - 0.03)
+  // Automatic sliding entrance doors: two framed glass leaves that part when a passenger arrives.
+  const entLeaves = []
+  const entGlass = new MeshStandardMaterial({ color: '#bfe0ff', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.2, envMapIntensity: 1.8, depthWrite: false, side: DoubleSide })
+  entGlass.userData.unique = true
+  const frostC = P.canvas(512, 64)
+  {
+    const g = frostC.getContext('2d')
+    g.fillStyle = 'rgba(255,255,255,0.55)'
+    g.fillRect(0, 0, 512, 64)
+    g.fillStyle = 'rgba(19,35,94,0.9)'
+    g.font = '700 34px Fredoka, sans-serif'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(airport.toUpperCase(), 256, 34)
+  }
+  const frostM = canvasMat(frostC, { transparent: true, roughness: 0.5 })
+  for (const sg of [-1, 1]) {
+    const leaf = new Group()
+    leaf.position.set(sg * 0.77, 0, H.minZ + 0.07)
+    leaf.userData.dynamic = true
+    root.add(leaf)
+    // Frame: stiles, a deep bottom rail, a top rail, and a mid rail at hand height.
+    for (const q of [-1, 1]) box(0.08, 2.55, 0.05, M.frame, q * 0.69, 1.275, 0, { parent: leaf })
+    box(1.46, 0.14, 0.05, M.frame, 0, 2.48, 0, { parent: leaf })
+    box(1.46, 0.24, 0.05, M.frame, 0, 0.12, 0, { parent: leaf })
+    box(1.3, 0.05, 0.05, M.frame, 0, 1.0, 0, { parent: leaf })
+    const glass = add(new PlaneGeometry(1.3, 2.2), entGlass, 0, 1.3, 0, { parent: leaf, shadow: false })
+    glass.renderOrder = 3
+    // Frosted airport band at eye level, both sides.
+    for (const f of [1, -1]) add(new PlaneGeometry(1.3, 0.16), frostM, 0, 1.52, f * 0.027, { parent: leaf, ry: f > 0 ? 0 : Math.PI, shadow: false })
+    // Vertical pull handles on the inner stiles + brackets.
+    for (const f of [1, -1]) {
+      add(new CylinderGeometry(0.018, 0.018, 0.8, 12), M.steel, -sg * 0.6, 1.1, f * 0.075, { parent: leaf })
+      for (const y of [0.78, 1.42]) box(0.04, 0.04, 0.05, M.steelDark, -sg * 0.6, y, f * 0.05, { parent: leaf })
+    }
+    // Brush seal on the meeting stile.
+    box(0.02, 2.3, 0.07, M.black, -sg * 0.73, 1.25, 0, { parent: leaf })
+    entLeaves.push({ leaf, base: sg * 0.77, dir: sg })
+  }
+  // Fixed jambs, head rail, floor track and a motion sensor over the doors.
+  for (const q of [-1, 1]) box(0.1, 2.6, 0.34, M.frame, q * 1.55, 1.3, H.minZ - 0.12)
+  box(3.3, 0.12, 0.34, M.frame, 0, 2.54, H.minZ - 0.12)
+  box(3.3, 0.14, 0.14, M.steelDark, 0, 2.63, H.minZ + 0.1)
+  box(3.2, 0.03, 0.22, M.steel, 0, 0.015, H.minZ + 0.07)
+  box(0.3, 0.06, 0.1, M.black, 0, 2.5, H.minZ + 0.18)
+  add(new PlaneGeometry(0.03, 0.03), neon('#3dff6e', 3), 0.1, 2.5, H.minZ + 0.232, { shadow: false })
+  const entrance = {
+    open: 0,
+    until: 0,
+    request(t) {
+      this.until = t + 4
+    },
+    update(dt, t) {
+      const want = t < this.until ? 1 : 0
+      const was = this.open
+      this.open += Math.sign(want - this.open) * Math.min(Math.abs(want - this.open), dt / 0.85)
+      const e = this.open * this.open * (3 - 2 * this.open)
+      for (const l of entLeaves) l.leaf.position.x = l.base + l.dir * 1.45 * e
+      return was === this.open ? 0 : want > was ? 1 : -1
+    },
   }
   // Hanging departures screen over the queue.
   const tv = new Group()
@@ -603,9 +707,13 @@ export function buildRoom(root, { preset }) {
   box(0.5, 0.9, 0.4, M.steel, 6.5, 0.45, H.minZ + 0.25, { r: 0.04 })
   box(0.45, 0.65, 0.45, mat('#3a3f4c', 0.5), -6.4, 0.33, H.minZ + 0.35, { r: 0.04 })
 
+  // --- The screening room east of the hall (flagged passengers are tested here) ---
+  const screen = buildScreenRoom({ root, O, M, add, box, solid, wallBox, canvasMat, picture, decal, uvScale })
+
   const ledTexRef = ledTex
   void preset
   return {
+    screen,
     panels,
     hallPanels,
     lightMats,
@@ -623,13 +731,16 @@ export function buildRoom(root, { preset }) {
     door,
     exitDoor,
     hall,
+    terminal,
+    entrance,
     deskY,
     ledgeY: winY0 + 0.004,
     deskZ0,
     deskZ1,
     materials: M,
     surfaceAt(x, z) {
-      if (z > R.maxZ + T) return 'carpet'
+      if (z > R.maxZ + T) return x < R.minX - T ? 'tile' : 'carpet'
+      if (x < R.minX - T) return 'tile'
       return Math.abs(x) < 5.7 && z > -3.7 && z < 4.9 ? 'carpet' : 'tile'
     },
   }

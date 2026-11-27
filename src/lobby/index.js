@@ -162,11 +162,11 @@ export function createLobby(scene, { preset, lighting, isZoneLocked, playerName,
     get nearest() {
       return nearest
     },
-    update(dt, camera, px, pz) {
+    update(dt, camera, px, pz, remoteZones = null) {
       time += dt
       near.set(px, 0, pz)
-      zones.update(dt, time, px, pz, npcs.list)
-      npcs.update(dt, time)
+      zones.update(dt, time, px, pz, remoteZones)
+      npcs.update(dt, time, px, pz)
       for (const u of props.updaters) u(dt, time)
       props.plane.update(time)
       // Moon and halo follow the camera along the moonlight direction.

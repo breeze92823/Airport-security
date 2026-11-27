@@ -45,7 +45,7 @@ jobs:
             exit 1
           fi
         env:
-          GAME_ID: ${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID }}
+          GAME_ID: ${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID || 'airport-security' }}
           DEPLOY_TOKEN: ${{ secrets.LEGION_DEPLOY_TOKEN }}
 
       - name: Build
@@ -65,7 +65,7 @@ jobs:
       - name: Upload to Bloxity
         run: |
           curl -sS -f -X POST \
-            "https://api.bloxity.io/v1/hosting/games/${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID }}/frontend?channel=${{ steps.channel.outputs.channel }}&version=${{ github.sha }}" \
+            "https://api.bloxity.io/v1/hosting/games/${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID || 'airport-security' }}/frontend?channel=${{ steps.channel.outputs.channel }}&version=${{ github.sha }}" \
             -H "Authorization: Bearer ${{ secrets.LEGION_DEPLOY_TOKEN }}" \
             -H "Content-Type: application/zip" \
             --data-binary @build.zip \

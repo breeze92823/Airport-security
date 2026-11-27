@@ -19,7 +19,7 @@ import {
   Vector3,
 } from 'three'
 import { SHIFT } from '../config.js'
-import { neon } from '../propkit.js'
+import { neon, setNeonColor } from '../propkit.js'
 import { rbox } from '../lobby/kit.js'
 import { decal, monitor } from './room.js'
 import * as P from './paint.js'
@@ -86,6 +86,30 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
   const flashMat = neon('#ffffff', 0.4)
   flashMat.userData.unique = true
   box(0.06, 0.03, 0.04, flashMat, 0.06, 0.09, 0.02, { parent: camHead })
+  // REC lamp, lens hood and a little hot-shoe on top: the camera is "armed" whenever the desk is powered.
+  const recMat = neon('#ff2a2a', 2.2)
+  recMat.userData.unique = true
+  add(new SphereGeometry(0.012, 10, 8), recMat, -0.075, 0.04, 0.052, { parent: camHead, shadow: false })
+  add(new CylinderGeometry(0.058, 0.05, 0.05, 20, 1, true), mat('#0d0e12', 0.5, 0.2, { side: 2 }), 0.02, 0, 0.225, { parent: camHead, rx: Math.PI / 2 })
+  box(0.05, 0.012, 0.05, mat('#8d929d', 0.3, 0.8), 0.04, 0.12, 0, { parent: camHead })
+  box(0.08, 0.05, 0.012, mat('#0b0c10', 0.5), -0.055, -0.01, -0.052, { parent: camHead }) // rear LCD
+  // Status light tower: ID / PHOTO / PASS lamps light up as each desk job is done (in any order).
+  const lamps = []
+  {
+    const tower = new Group()
+    tower.position.set(sx + 0.38, deskY, R.minZ + 0.62)
+    g.add(tower)
+    add(new CylinderGeometry(0.06, 0.07, 0.03, 16), black, 0, 0.015, 0, { parent: tower })
+    add(new CylinderGeometry(0.012, 0.012, 0.1, 8), M.steelDark, 0, 0.08, 0, { parent: tower })
+    for (const [i, c] of ['#3b9dff', '#ffcf3d', '#3dff6e'].entries()) {
+      const lm = neon(c, 0.25)
+      lm.userData.unique = true
+      add(new CylinderGeometry(0.045, 0.045, 0.045, 18), lm, 0, 0.16 + i * 0.05, 0, { parent: tower, shadow: false })
+      add(new CylinderGeometry(0.048, 0.048, 0.006, 18), black, 0, 0.1825 + i * 0.05, 0, { parent: tower, shadow: false })
+      lamps.push({ m: lm, base: lm.userData.base.clone(), on: 0, want: 0, color: c })
+    }
+    add(new SphereGeometry(0.03, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#d0d6e0', 0.2, 0.5), 0, 0.3, 0, { parent: tower })
+  }
   const passengerFace = new Vector3(sx, 1.62, -8.15)
   const tmp = new Vector3()
   root.updateMatrixWorld(true)
@@ -126,6 +150,11 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
   box(0.44, 0.22, 0.42, greyDark, 0, 0.11, 0, { parent: printer, r: 0.035 })
   box(0.42, 0.05, 0.3, grey, 0, 0.235, -0.05, { parent: printer, r: 0.02 })
   box(0.3, 0.02, 0.02, black, 0, 0.12, 0.212, { parent: printer }) // paper exit
+  // Paper roll under a hinged lid, a tiny status display and feed buttons.
+  add(new CylinderGeometry(0.07, 0.07, 0.3, 20), M.white, 0, 0.3, -0.06, { parent: printer, rz: Math.PI / 2 })
+  add(new CylinderGeometry(0.02, 0.02, 0.34, 8), M.steelDark, 0, 0.3, -0.06, { parent: printer, rz: Math.PI / 2 })
+  box(0.1, 0.035, 0.012, M.black, -0.12, 0.2, 0.213, { parent: printer })
+  for (const bx of [0.06, 0.12]) box(0.03, 0.012, 0.03, bx > 0.1 ? M.red ?? black : M.white, bx, 0.222, 0.1, { parent: printer, shadow: false })
   const printLed = neon('#3dff6e', 2.5)
   printLed.userData.unique = true
   add(new PlaneGeometry(0.02, 0.02), printLed, 0.17, 0.18, 0.216, { parent: printer, shadow: false })
@@ -183,6 +212,50 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
   const shutterBar = box(2.66, 0.06, 0.07, M.steelDark, sx, 2.776, R.minZ + 0.1)
   shutterBar.visible = false
 
+  // --- Screening intercom: a wedge call box with a speaker grille, a guarded red button
+  // and a status light (green = room free, amber = room in use). Press it to flag the
+  // passenger at this window for the screening room.
+  const flagAt = new Vector3(sx - 0.52, deskY, R.minZ + 0.98)
+  const intercom = new Group()
+  intercom.position.copy(flagAt)
+  intercom.rotation.y = 0.12
+  g.add(intercom)
+  box(0.2, 0.05, 0.15, black, 0, 0.025, 0, { parent: intercom, r: 0.012 })
+  const icTop = box(0.2, 0.03, 0.16, mat('#2c3140', 0.45, 0.3), 0, 0.066, -0.005, { parent: intercom, r: 0.01 })
+  icTop.rotation.x = 0.22
+  for (let i = 0; i < 5; i++) {
+    const slot = box(0.07, 0.004, 0.008, mat('#0b0c10', 0.8), -0.05, 0.0845 - i * 0.0045, -0.052 + i * 0.02, { parent: intercom, shadow: false })
+    slot.rotation.x = 0.22
+  }
+  const icGuard = add(new CylinderGeometry(0.034, 0.038, 0.016, 16), mat('#d7b23a', 0.4, 0.3), 0.045, 0.086, -0.012, { parent: intercom })
+  icGuard.rotation.x = 0.22
+  const flagBtnMat = mat('#d0222c', 0.35)
+  flagBtnMat.emissive.set('#ff1a1a')
+  flagBtnMat.emissiveIntensity = 0.25
+  const flagBtn = add(new CylinderGeometry(0.024, 0.024, 0.022, 16), flagBtnMat, 0.045, 0.099, -0.014, { parent: intercom })
+  flagBtn.rotation.x = 0.22
+  const flagLed = neon('#3dff6e', 2.4)
+  flagLed.userData.unique = true
+  add(new SphereGeometry(0.007, 8, 6), flagLed, -0.075, 0.079, 0.045, { parent: intercom, shadow: false })
+  {
+    const c = P.canvas(256, 48)
+    const cx = c.getContext('2d')
+    cx.fillStyle = '#2c3140'
+    cx.fillRect(0, 0, 256, 48)
+    cx.fillStyle = '#ffd23d'
+    cx.font = '700 30px Fredoka, sans-serif'
+    cx.textAlign = 'center'
+    cx.textBaseline = 'middle'
+    cx.fillText('SCREENING', 128, 26)
+    const t = new CanvasTexture(c)
+    t.colorSpace = SRGBColorSpace
+    const label = add(new PlaneGeometry(0.11, 0.021), decal(new MeshBasicMaterial({ map: t })), 0.03, 0.0725, 0.052, { parent: intercom, shadow: false })
+    label.rotation.x = -Math.PI / 2 + 0.22
+  }
+  // Coiled lead to the back of the desk.
+  for (let i = 0; i < 5; i++) add(new CylinderGeometry(0.006, 0.006, 0.012, 6), black, 0.02 + i * 0.012, 0.01, -0.09 - i * 0.03, { parent: intercom, rx: Math.PI / 2, shadow: false })
+  let flagPress = 0
+
   // --- Interaction hit boxes ---
   const hits = {}
   const hit = (id, w, h, d, x, y, z) => {
@@ -201,6 +274,7 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
   hit('camera', 0.4, 0.4, 0.4, camBase.x, deskY + 0.6, camBase.z)
   hit('window', 1.7, 1.5, 0.3, sx, 1.85, R.minZ + 0.05)
   hit('bell', 0.4, 0.3, 0.4, bell.position.x, deskY + 0.08, bell.position.z)
+  hit('flag', 0.26, 0.2, 0.22, flagAt.x, deskY + 0.08, flagAt.z)
 
   // --- Animations ---
   const anims = [] // { t, dur, fn(u), done }
@@ -211,6 +285,7 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
     const i = Math.floor(f)
     obj.position.lerpVectors(pts[i], pts[i + 1], f - i)
   }
+  let cardState = 'none'
   let shutterTarget = 0
   let shutterK = 0
   let feedMode = 'none' // none | live | photo
@@ -248,6 +323,14 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
       camera: camBase.clone().setY(deskY + 0.85),
       window: new Vector3(sx, 2.0, R.minZ + 0.1),
       bell: bell.position.clone().setY(deskY + 0.2),
+      flag: flagAt.clone().setY(deskY + 0.24),
+    },
+    // Screening intercom: the button dips when pressed; the light is green while the room is free.
+    pressFlag() {
+      flagPress = 1
+    },
+    setFlagLamp(free) {
+      setNeonColor(flagLed, free ? '#3dff6e' : '#ffb23d')
     },
     setCardTexture(c) {
       cardMat.map?.dispose()
@@ -258,17 +341,30 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
       cardMat.needsUpdate = true
     },
     // Card: passenger slides it through the slot onto the desk.
+    cardOnDesk: () => card.visible && cardState === 'desk',
+    passShowing: () => pass.visible,
+    setLamps(s) {
+      lamps[0].want = s.id ? 1 : 0
+      lamps[1].want = s.photo ? 1 : 0
+      lamps[2].want = s.pass ? 1 : 0
+    },
     slideCardIn(done) {
+      cardState = 'moving'
       card.visible = true
       card.rotation.set(0, 0, 0)
       const pts = [cardSpots.hand, cardSpots.slot, cardSpots.desk]
-      animate(0.9, (u) => lerpPath(card, pts, u * u * (3 - 2 * u)), done)
+      animate(0.9, (u) => lerpPath(card, pts, u * u * (3 - 2 * u)), () => {
+        cardState = 'desk'
+        done?.()
+      })
     },
     hideCard() {
+      cardState = 'none'
       card.visible = false
     },
     // Into the scanner slot (stands upright), the screen pulses, then it pops back up.
     scanCard(done) {
+      cardState = 'scanner'
       card.visible = true
       card.rotation.set(Math.PI / 2, 0, 0)
       const top = cardSpots.scanner.clone().setY(deskY + 0.32)
@@ -282,6 +378,18 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
         animate(0.3, (u) => card.position.lerpVectors(cardSpots.scanner, top, u * 0.6), done)
       })
       void pulse
+    },
+    // The scanner runs with nothing in it: the screen flashes green (ok) or red (nothing to read).
+    scanIdle(ok = false) {
+      const c = ok ? '#3dff6e' : '#ff3b3b'
+      animate(0.7, (u) => {
+        const on = Math.floor(u * 6) % 2 === 0
+        scanScreenMat.userData.base.set(on ? c : '#1b2b20')
+        scanScreenMat.color.copy(scanScreenMat.userData.base).multiplyScalar(on ? 2.2 : 0.4)
+      }, () => {
+        scanScreenMat.userData.base.set('#3dff6e')
+        scanScreenMat.color.copy(scanScreenMat.userData.base).multiplyScalar(1.2)
+      })
     },
     // Printer: LED blinks, the pass feeds out over ~1.2 s.
     printPass(canvasPaint, done) {
@@ -301,8 +409,9 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
       pass.visible = false
     },
     // Player hands the pass (and the ID) back through the slot.
-    givePass(done) {
-      pass.visible = true
+    givePass(done, withPass = true) {
+      pass.visible = withPass
+      cardState = 'none'
       card.visible = true
       card.rotation.set(0, 0, 0)
       const pp = [passSpots.out.clone().setX(sx + 0.3).setZ(R.minZ + 0.6), passSpots.slot, passSpots.hand]
@@ -342,6 +451,8 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
     },
     photoShowing: () => feedMode === 'photo' && time < photoUntil,
     reset() {
+      cardState = 'none'
+      for (const l of lamps) l.want = 0
       card.visible = false
       pass.visible = false
       shutterTarget = 0
@@ -360,6 +471,17 @@ export function createStation(root, index, { M, deskY, ledgeY, airport }) {
     },
     update(dt) {
       time += dt
+      for (const l of lamps) {
+        l.on += (l.want - l.on) * Math.min(1, dt * 8)
+        const pulse = l.want ? 1 + Math.sin(time * 6) * 0.15 : 1
+        l.m.color.copy(l.base).multiplyScalar(0.18 + l.on * 2.4 * pulse)
+      }
+      recMat.color.copy(recMat.userData.base).multiplyScalar(Math.sin(time * 3) > 0 ? 2.4 : 0.3)
+      if (flagPress > 0) {
+        flagPress = Math.max(0, flagPress - dt * 4)
+        flagBtn.position.y = 0.099 - Math.sin(flagPress * Math.PI) * 0.009
+        flagBtnMat.emissiveIntensity = 0.25 + flagPress * 2
+      }
       for (let i = anims.length - 1; i >= 0; i--) {
         const a = anims[i]
         a.t += dt

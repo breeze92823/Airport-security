@@ -16,6 +16,7 @@ const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 
 let ctx = null
 let master = null
+let muffle = null
 let sfxBus = null
 let ambBus = null
 let loopBus = null
@@ -146,7 +147,11 @@ function build() {
   comp.attack.value = 0.004
   comp.release.value = 0.22
   comp.connect(ctx.destination)
-  master = gainNode(muted ? 0 : volume, comp)
+  // Everything runs through one low-pass that is wide open until setMuffle() closes it
+  // (blacking out, ringing ears).
+  muffle = biquad('lowpass', 20000, 0.5)
+  muffle.connect(comp)
+  master = gainNode(muted ? 0 : volume, muffle)
   sfxBus = gainNode(0.9, master)
   ambBus = gainNode(0.32, master)
   loopBus = gainNode(0.7, master)
@@ -169,6 +174,12 @@ export const setMuted = safe((on) => {
   if (master) master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.05)
 })
 export const isMuted = () => muted
+// 0..1: how muffled the whole mix is (0 = clear, 1 = heard through a wall).
+export const setMuffle = safe((k) => {
+  if (!muffle) return
+  const v = Math.max(0, Math.min(1, Number(k) || 0))
+  muffle.frequency.setTargetAtTime(20000 * Math.pow(0.018, v), ctx.currentTime, 0.12)
+})
 export const setVolume = safe((v) => {
   volume = Math.max(0, Math.min(1, Number(v) || 0))
   if (master && !muted) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.05)
@@ -1011,11 +1022,84 @@ Object.assign(sfx, {
     sparkles(t + 0.5, 10, 2.0, 0.012)
     tone({ t: t + 2.7, f: hz(C5 + 7), type: 'triangle', d: 0.3, peak: 0.04, wet: 0.4 })
   }),
+  // A hard-shell case being opened: two latch snaps, the lid creaking over, a zip of fabric.
+  bagOpen: play((t) => {
+    for (const o of [0, 0.09]) {
+      noise({ t: t + o, d: 0.014, peak: 0.14, type: 'highpass', f: 3400 })
+      bell(t + o + 0.005, rnd(1500, 1900), 0.025, 0.07, { partials: METAL, wet: 0.1 })
+    }
+    tone({ t: t + 0.2, f: 260, f2: 420, glide: 0.5, type: 'sawtooth', a: 0.08, d: 0.4, peak: 0.012, lp: 900, wet: 0.15 })
+    noise({ t: t + 0.25, a: 0.05, d: 0.4, peak: 0.03, type: 'bandpass', f: 1800, f2: 800, q: 0.9 })
+    tone({ t: t + 0.72, f: 120, f2: 70, d: 0.1, peak: 0.12 })
+  }),
+  // The lid falls shut and the latches click home.
+  bagClose: play((t) => {
+    tone({ t, f: 130, f2: 60, d: 0.16, peak: 0.2 })
+    noise({ t, d: 0.08, peak: 0.1, type: 'lowpass', f: 700 })
+    for (const o of [0.14, 0.22]) {
+      noise({ t: t + o, d: 0.012, peak: 0.13, type: 'highpass', f: 3600 })
+      bell(t + o + 0.004, rnd(1400, 1800), 0.02, 0.06, { partials: METAL, wet: 0.1 })
+    }
+  }),
+  // Automatic sliding glass door: pneumatic whoosh + rail rumble.
+  slideDoor: play((t) => {
+    noise({ t, a: 0.08, d: 0.7, peak: 0.07, type: 'bandpass', f: 500, f2: 1400, q: 0.8, wet: 0.2 })
+    tone({ t, f: 90, f2: 70, glide: 0.8, type: 'sawtooth', a: 0.05, d: 0.7, peak: 0.02, lp: 400 })
+    noise({ t: t + 0.7, d: 0.05, peak: 0.1, type: 'lowpass', f: 600, brown: true })
+  }),
+  // Someone settling onto a padded seat.
+  sit: play((t) => {
+    tone({ t, f: 110, f2: 62, d: 0.14, peak: 0.1 })
+    noise({ t, a: 0.01, d: 0.12, peak: 0.05, type: 'lowpass', f: 500, brown: true })
+  }),
+  // Airport PA: soft descending two-note chime with hall reverb, then a breath of speaker hiss.
+  paChime: play((t) => {
+    for (const [o, n] of [[0, 7], [0.45, 3]]) {
+      tone({ t: t + o, f: hz(C5 + n), type: 'sine', a: 0.01, d: 1.1, peak: 0.1, wet: 1.2 })
+      tone({ t: t + o, f: hz(C5 + n) * 2, type: 'sine', a: 0.01, d: 0.7, peak: 0.03, wet: 1.2 })
+    }
+    noise({ t, a: 0.05, d: 1.6, peak: 0.012, type: 'highpass', f: 4500, wet: 0.5 })
+  }),
   // Hard-shell case set down on a rubber belt.
   bagDrop: play((t) => {
     tone({ t, f: 140, f2: 70, d: 0.12, peak: 0.25 })
     noise({ t, d: 0.07, peak: 0.12, type: 'lowpass', f: 900 })
     noise({ t: t + 0.05, d: 0.03, peak: 0.04, f: 2600, q: 2 })
+  }),
+  // Guard's whistle: two sharp trilled blasts.
+  whistle: play((t) => {
+    for (const o of [0, 0.34]) {
+      tone({ t: t + o, f: 2850, f2: 3100, glide: 0.05, type: 'sine', a: 0.01, d: 0.26, peak: 0.07, wet: 0.35 })
+      tone({ t: t + o, f: 2850 * 1.5, type: 'sine', a: 0.01, d: 0.22, peak: 0.02, wet: 0.35 })
+      for (let i = 0; i < 7; i++) tone({ t: t + o + i * 0.035, f: 3300, type: 'sine', d: 0.02, peak: 0.012 })
+    }
+    noise({ t, d: 0.6, peak: 0.02, type: 'highpass', f: 5500 })
+  }),
+  // Rubber stamp thumping a ticket: thud + paper snap.
+  stamp: play((t) => {
+    tone({ t, f: 140, f2: 55, d: 0.12, peak: 0.22 })
+    noise({ t, d: 0.05, peak: 0.12, type: 'lowpass', f: 900 })
+    noise({ t: t + 0.04, d: 0.03, peak: 0.06, type: 'highpass', f: 3000 })
+  }),
+  // Fine issued: handheld scanner buzz, a descending cash-register sting.
+  fine: play((t) => {
+    tone({ t, f: 220, type: 'square', d: 0.14, peak: 0.06, lp: 900 })
+    tone({ t: t + 0.16, f: 165, type: 'square', d: 0.14, peak: 0.06, lp: 800 })
+    tone({ t: t + 0.34, f: 110, f2: 80, type: 'sawtooth', d: 0.35, peak: 0.07, lp: 700 })
+    bell(t + 0.5, 1320, 0.02, 0.35, { partials: METAL, wet: 0.3 })
+  }),
+  // Handheld wand: a short rising chirp, then a confirmation pair.
+  wand: play((t) => {
+    tone({ t, f: 600, f2: 1500, glide: 0.25, type: 'triangle', d: 0.3, peak: 0.04, wet: 0.2 })
+    tone({ t: t + 0.32, f: 1760, type: 'triangle', d: 0.08, peak: 0.05 })
+  }),
+  // Machine powering up / down (X-ray tube, belt electronics).
+  powerUp: play((t) => {
+    tone({ t, f: 90, f2: 440, glide: 0.7, type: 'sawtooth', a: 0.05, d: 0.8, peak: 0.04, lp: 1200, wet: 0.2 })
+    tone({ t: t + 0.65, f: hz(C5 + 12), type: 'sine', d: 0.2, peak: 0.05, wet: 0.3 })
+  }),
+  powerDown: play((t) => {
+    tone({ t, f: 440, f2: 70, glide: 0.6, type: 'sawtooth', a: 0.01, d: 0.7, peak: 0.04, lp: 1000, wet: 0.2 })
   }),
   approve: play((t) => {
     tone({ t, f: hz(C5 + 7), type: 'triangle', d: 0.18, peak: 0.07, wet: 0.3 })
@@ -1051,10 +1135,583 @@ Object.assign(sfx, {
     for (const n of [0, 4, 7, 12, 16]) tone({ t: c, f: hz(C5 + n), type: 'triangle', a: 0.02, d: 1.4, peak: 0.045, wet: 0.5 })
     sparkles(c, 12, 0.8, 0.03)
   }),
+  // --- Case classes (src/shift/anomalies.js, passengers.js) ---
+  // The hollow walking: empty cloth slapping against itself.
+  clothFlap: play((t, vol = 1) => {
+    noise({ t, a: 0.01, d: 0.09, peak: 0.07 * vol, type: 'lowpass', f: 900, q: 0.6 })
+    noise({ t: t + 0.05, a: 0.01, d: 0.07, peak: 0.04 * vol, f: 2200, q: 1.2 })
+  }),
+  // The stretched unfolding: a slow run of dry joint cracks.
+  jointCrack: play((t, vol = 1) => {
+    let at = t
+    for (let i = 0; i < 5; i++) {
+      at += rnd(0.05, 0.16)
+      noise({ t: at, a: 0.001, d: 0.02, peak: 0.12 * vol, type: 'highpass', f: rnd(1800, 3600), q: 3, pan: rnd(-0.4, 0.4) })
+      tone({ t: at, f: rnd(420, 700), f2: 200, d: 0.03, peak: 0.05 * vol, type: 'square', lp: 2400 })
+    }
+    tone({ t: t + 0.1, f: 90, f2: 70, a: 0.2, d: 0.6, peak: 0.05 * vol, type: 'sawtooth', lp: 300, wet: 0.4 })
+  }),
+  // The mimic's face slipping: a wet double-click and a breath of two voices.
+  mimicSlip: play((t, vol = 1) => {
+    for (const o of [0, 0.045]) noise({ t: t + o, a: 0.001, d: 0.03, peak: 0.1 * vol, f: 1400, f2: 500, q: 4 })
+    for (const det of [-30, 30]) tone({ t: t + 0.02, f: 310, f2: 240, detune: det, type: 'sawtooth', a: 0.02, d: 0.16, peak: 0.02 * vol, lp: 1500, wet: 0.5 })
+  }),
+  // A nervous swallow.
+  gulp: play((t, pitch = 1, vol = 1) => {
+    tone({ t, f: 180 * pitch, f2: 110 * pitch, d: 0.07, peak: 0.07 * vol, lp: 700 })
+    tone({ t: t + 0.09, f: 120 * pitch, f2: 240 * pitch, glide: 0.08, d: 0.09, peak: 0.06 * vol, lp: 800 })
+  }),
+  // The case card: a file dropping on the desk, then a major (solved) or minor (missed) chord.
+  caseReveal: play((t, good = true) => {
+    noise({ t, a: 0.002, d: 0.07, peak: 0.12, type: 'lowpass', f: 1200 })
+    tone({ t, f: 110, f2: 70, d: 0.1, peak: 0.2 })
+    for (const n of good ? [0, 4, 7, 12] : [0, 3, 6]) tone({ t: t + 0.12, f: hz(C5 - 12 + n), type: 'triangle', a: 0.01, d: good ? 0.9 : 1.3, peak: 0.04, wet: 0.5 })
+  }),
+  // --- Lockdown (src/shift/lockdown.js) ---
+  // The standing alarm between sirens: two low horn notes.
+  klaxon: play((t) => {
+    for (const [o, f] of [[0, 196], [0.5, 156]]) for (const det of [-6, 6]) tone({ t: t + o, f, detune: det, type: 'sawtooth', a: 0.03, d: 0.42, peak: 0.035, lp: 1100, wet: 0.5 })
+  }),
+  // Something throwing itself at a shut door.
+  doorBang: play((t, vol = 1) => {
+    tone({ t, f: 88, f2: 36, d: 0.3, peak: 0.5 * vol })
+    noise({ t, a: 0.001, d: 0.16, peak: 0.2 * vol, type: 'lowpass', f: 700, brown: true })
+    noise({ t: t + 0.02, a: 0.001, d: 0.08, peak: 0.1 * vol, f: 2600, q: 1.4, wet: 0.3 })
+  }),
+  // The door gives: metal tearing and a slam.
+  doorForced: play((t, vol = 1) => {
+    noise({ t, a: 0.02, d: 0.5, peak: 0.16 * vol, f: 900, f2: 3800, q: 2.2, wet: 0.4 })
+    tone({ t, f: 300, f2: 1400, glide: 0.4, type: 'sawtooth', a: 0.02, d: 0.45, peak: 0.05 * vol, lp: 2600 })
+    tone({ t: t + 0.45, f: 70, f2: 30, d: 0.5, peak: 0.6 * vol })
+    noise({ t: t + 0.45, d: 0.25, peak: 0.24 * vol, type: 'lowpass', f: 900, brown: true })
+  }),
+  // It has seen you.
+  hunterScreech: play((t, vol = 1) => {
+    for (const [f, det] of [[640, -20], [960, 20], [1280, 0]]) tone({ t, f, f2: f * 0.5, glide: 0.7, detune: det, type: 'sawtooth', a: 0.04, d: 0.8, peak: 0.035 * vol, lp: 3600, wet: 0.6 })
+    noise({ t, a: 0.05, d: 0.7, peak: 0.1 * vol, f: 2200, f2: 700, q: 1.6, wet: 0.5 })
+  }),
+  // A steel locker door (shut behind you, or easing open).
+  lockerDoor: play((t, shut = true) => {
+    noise({ t, a: 0.01, d: 0.12, peak: 0.07, f: 1800, f2: 900, q: 3 })
+    tone({ t: t + (shut ? 0.08 : 0.2), f: shut ? 190 : 140, f2: 80, d: 0.16, peak: shut ? 0.3 : 0.12 })
+    for (let i = 0; i < 3; i++) noise({ t: t + 0.12 + i * 0.05, a: 0.001, d: 0.03, peak: 0.04, type: 'highpass', f: 3200, q: 3 })
+  }),
+  // A breaker lever going over: a heavy clunk and the hum coming back.
+  breaker: play((t) => {
+    tone({ t, f: 140, f2: 60, d: 0.2, peak: 0.5 })
+    noise({ t, a: 0.001, d: 0.06, peak: 0.2, type: 'highpass', f: 2000, q: 2 })
+    tone({ t: t + 0.1, f: 100, type: 'sawtooth', a: 0.3, d: 0.9, peak: 0.03, lp: 500 })
+    for (let i = 0; i < 4; i++) noise({ t: t + 0.08 + i * 0.06, a: 0.001, d: 0.03, peak: 0.08, type: 'highpass', f: rnd(3000, 6000), q: 3 })
+  }),
+  // The PA chime that draws them: three bright notes down a long room.
+  paLure: play((t) => {
+    for (const [o, n] of [[0, 12], [0.28, 7], [0.56, 4]]) bell(t + o, hz(C5 + n), 0.05, 1.2, { wet: 0.8 })
+  }),
+  allClear: play((t) => {
+    for (const [o, n] of [[0, 0], [0.16, 4], [0.32, 7], [0.5, 12]]) tone({ t: t + o, f: hz(C5 + n), type: 'triangle', a: 0.01, d: 0.7, peak: 0.06, wet: 0.5 })
+  }),
+  // --- Endless mode (src/shift/endless.js) ---
+  // Thunder: close = a crack then the roll; far = just the roll.
+  thunder: play((t, vol = 1, close = false) => {
+    if (close) noise({ t, a: 0.002, d: 0.25, peak: 0.5 * vol, type: 'highpass', f: 1800, q: 0.6, wet: 0.3 })
+    noise({ t: t + (close ? 0.08 : 0), a: 0.08, d: 3.2, peak: 0.36 * vol, type: 'lowpass', f: 420, f2: 60, q: 0.5, brown: true, wet: 0.6 })
+    for (let i = 0; i < 4; i++) tone({ t: t + 0.2 + i * rnd(0.3, 0.6), f: rnd(46, 70), f2: 30, d: 0.7, peak: 0.25 * vol, wet: 0.5 })
+  }),
+  // A couple of seconds of rain on glass and tarmac (called on a loop while it storms).
+  rain: play((t, vol = 1) => {
+    noise({ t, a: 0.6, d: 2.2, peak: 0.05 * vol, type: 'highpass', f: 3200, q: 0.4, wet: 0.2 })
+    noise({ t, a: 0.6, d: 2.2, peak: 0.035 * vol, f: 900, q: 0.5, wet: 0.2 })
+  }),
+  // Knuckles on a door, three times.
+  knock3: play((t, vol = 1) => {
+    for (const o of [0, 0.26, 0.52]) {
+      tone({ t: t + o, f: 150, f2: 82, d: 0.11, peak: 0.42 * vol })
+      noise({ t: t + o, a: 0.001, d: 0.05, peak: 0.16 * vol, type: 'lowpass', f: 900, q: 0.9, wet: 0.25 })
+    }
+  }),
+  // A door that should not exist, opening.
+  wrongDoor: play((t) => {
+    tone({ t, f: 300, f2: 90, glide: 1.1, type: 'sawtooth', a: 0.05, d: 1.1, peak: 0.06, lp: 900, wet: 0.6 })
+    noise({ t, a: 0.3, d: 1.4, peak: 0.12, type: 'lowpass', f: 300, f2: 60, brown: true, wet: 0.6 })
+    for (const [n, det] of [[-24, -20], [-23, 15], [-18, 0]]) tone({ t: t + 0.2, f: hz(C5 + n), detune: det, type: 'sawtooth', a: 0.4, d: 1.4, peak: 0.04, lp: 1200, wet: 0.7 })
+  }),
+  // The second hand going the wrong way.
+  tockBack: play((t, vol = 1) => {
+    tone({ t, f: 520, f2: 880, glide: 0.05, d: 0.05, peak: 0.05 * vol })
+    noise({ t: t + 0.04, a: 0.03, d: 0.005, peak: 0.05 * vol, type: 'highpass', f: 3000, q: 2 })
+  }),
+  // A pencil on a clipboard.
+  scribble: play((t, vol = 1) => {
+    for (let i = 0; i < 5; i++) noise({ t: t + i * 0.07, a: 0.01, d: 0.05, peak: 0.04 * vol, f: rnd(2600, 4200), q: 2.5 })
+  }),
+  // On to the next shift without going home.
+  nextShift: play((t) => {
+    for (const [o, n] of [[0, -5], [0.12, 2], [0.24, 7], [0.4, 14]]) tone({ t: t + o, f: hz(C5 + n), type: 'triangle', a: 0.01, d: 0.5, peak: 0.07, wet: 0.5 })
+    noise({ t, a: 0.2, d: 0.6, peak: 0.06, type: 'highpass', f: 1500, f2: 6000, q: 0.6, wet: 0.4 })
+  }),
+  // --- The man who remembers (src/shift/killer.js) ---
+  // His three notes: low, unhurried, a half-step that does not resolve.
+  killerMotif: play((t, vol = 1) => {
+    for (const [o, n, d] of [[0, -21, 1.6], [0.55, -22, 1.6], [1.25, -17, 2.4]]) {
+      bell(t + o, hz(C5 + n), 0.11 * vol, d, { wet: 0.75 })
+      tone({ t: t + o, f: hz(C5 + n - 12), a: 0.02, d: d * 0.8, peak: 0.07 * vol, wet: 0.6 })
+    }
+  }),
+  // A ring tapped on the counter: tick, tick... tick.
+  ringTap: play((t, vol = 1) => {
+    for (const o of [0, 0.19, 0.5]) {
+      bell(t + o, 2600, 0.03 * vol, 0.12, { partials: METAL, wet: 0.25 })
+      noise({ t: t + o, a: 0.001, d: 0.02, peak: 0.05 * vol, type: 'highpass', f: 3800, q: 2 })
+    }
+  }),
+  // The desk phone: two bursts of an old bell.
+  phoneRing: play((t, vol = 1) => {
+    for (const o of [0, 0.5]) {
+      for (let i = 0; i < 9; i++) bell(t + o + i * 0.04, i % 2 ? 1180 : 1420, 0.03 * vol, 0.09, { partials: METAL, wet: 0.2 })
+    }
+  }),
+  phonePick: play((t) => {
+    noise({ t, a: 0.001, d: 0.04, peak: 0.12, type: 'highpass', f: 2600, q: 2 })
+    tone({ t: t + 0.05, f: 170, d: 0.07, peak: 0.12 })
+    noise({ t: t + 0.12, a: 0.3, d: 1.6, peak: 0.02, f: 1600, q: 0.5 }) // the open line
+  }),
+  phoneDead: play((t) => {
+    noise({ t, a: 0.001, d: 0.04, peak: 0.1, type: 'highpass', f: 2600, q: 2 })
+    for (let i = 0; i < 3; i++) tone({ t: t + 0.12 + i * 0.38, f: 425, d: 0.24, a: 0.01, peak: 0.035 })
+  }),
+  // Paper unfolding.
+  paper: play((t) => {
+    for (let i = 0; i < 4; i++) noise({ t: t + i * rnd(0.05, 0.1), a: 0.004, d: rnd(0.04, 0.09), peak: rnd(0.03, 0.06), type: 'highpass', f: rnd(2600, 5200), q: 1.4 })
+  }),
+  // A quiet laugh that goes on a beat too long.
+  lowLaugh: play((t, vol = 1) => {
+    for (let i = 0; i < 5; i++) {
+      const at = t + i * 0.2
+      tone({ t: at, f: 150 - i * 6, f2: 120 - i * 5, glide: 0.12, type: 'sawtooth', a: 0.015, d: 0.13, peak: 0.06 * vol, lp: 700, wet: 0.35 })
+      noise({ t: at, a: 0.01, d: 0.1, peak: 0.02 * vol, f: 900, q: 1.5, wet: 0.3 })
+    }
+  }),
+  // --- The emergency landing (src/shift/landing.js) ---
+  // The tannoy before bad news: three falling notes and a burst of garbled speech.
+  paEmergency: play((t) => {
+    for (const [o, n] of [[0, 12], [0.3, 9], [0.6, 5]]) bell(t + o, hz(C5 + n), 0.06, 1.1, { wet: 0.8 })
+    for (let i = 0; i < 9; i++) tone({ t: t + 1.1 + i * rnd(0.09, 0.14), f: rnd(260, 520), type: 'square', a: 0.01, d: 0.08, peak: 0.018, lp: 1500, wet: 0.7 })
+  }),
+  // A jet coming in far too low: vol 0..1 as it nears, a whine over a roar.
+  jetLow: play((t, vol = 1) => {
+    noise({ t, a: 0.5, d: 1.6, peak: 0.16 * vol, type: 'lowpass', f: 260 + vol * 900, q: 0.6, brown: true, wet: 0.3 })
+    tone({ t, f: 520 + vol * 500, f2: 480 + vol * 420, glide: 1.8, type: 'sawtooth', a: 0.4, d: 1.5, peak: 0.02 * vol, lp: 2600, wet: 0.4 })
+    noise({ t, a: 0.4, d: 1.4, peak: 0.05 * vol, f: 2800, q: 0.7, wet: 0.3 })
+  }),
+  // Straight over the roof.
+  flyover: play((t) => {
+    noise({ t, a: 0.25, d: 2.6, peak: 0.5, type: 'lowpass', f: 1800, f2: 120, q: 0.6, brown: true, wet: 0.35 })
+    tone({ t, f: 1400, f2: 420, glide: 1.8, type: 'sawtooth', a: 0.1, d: 2.0, peak: 0.05, lp: 3200, wet: 0.4 })
+    tone({ t, f: 60, f2: 34, d: 2.4, peak: 0.5 })
+    for (let i = 0; i < 6; i++) noise({ t: t + 0.3 + i * rnd(0.1, 0.25), a: 0.002, d: 0.08, peak: 0.06, type: 'highpass', f: rnd(2000, 5000), q: 2 }) // ceiling tiles rattling
+  }),
+  // It came down: the hit, the fireball, things landing for a long time afterwards.
+  crashBoom: play((t) => {
+    tone({ t, f: 90, f2: 24, glide: 1.6, d: 2.2, peak: 0.9 })
+    noise({ t, a: 0.005, d: 2.4, peak: 0.5, type: 'lowpass', f: 900, f2: 70, q: 0.5, brown: true, wet: 0.5 })
+    noise({ t: t + 0.05, a: 0.01, d: 0.9, peak: 0.25, f: 2400, f2: 500, q: 0.7, wet: 0.5 })
+    for (let i = 0; i < 9; i++) {
+      const at = t + 0.5 + i * rnd(0.12, 0.3)
+      tone({ t: at, f: rnd(70, 160), f2: 40, d: 0.25, peak: 0.12, wet: 0.5 })
+      noise({ t: at, a: 0.002, d: 0.12, peak: 0.07, type: 'highpass', f: rnd(1500, 4000), q: 1.5, wet: 0.5 })
+    }
+  }),
+  // Something burning lands close by.
+  debrisFall: play((t, vol = 1) => {
+    noise({ t, a: 0.2, d: 0.3, peak: 0.08 * vol, f: 1600, f2: 400, q: 1 }) // the whistle down
+    tone({ t: t + 0.42, f: 110, f2: 40, d: 0.5, peak: 0.6 * vol })
+    noise({ t: t + 0.42, a: 0.003, d: 0.5, peak: 0.3 * vol, type: 'lowpass', f: 1400, f2: 200, q: 0.7, wet: 0.3 })
+    for (let i = 0; i < 5; i++) bell(t + 0.5 + i * rnd(0.05, 0.14), rnd(900, 2400), 0.03 * vol, 0.3, { partials: METAL, wet: 0.4 })
+  }),
+  // Fire: a few seconds of crackle and a low roar (heat 0..1, vol by distance).
+  fireCrackle: play((t, heat = 1, vol = 1) => {
+    noise({ t, a: 0.3, d: 1.4, peak: 0.06 * vol * (0.4 + heat), type: 'lowpass', f: 420, q: 0.6, brown: true })
+    const n = 5 + Math.floor(heat * 8)
+    for (let i = 0; i < n; i++) noise({ t: t + rnd(0, 1.5), a: 0.001, d: rnd(0.015, 0.05), peak: rnd(0.03, 0.09) * vol, type: 'highpass', f: rnd(1800, 5200), q: 2.5, pan: rnd(-0.5, 0.5) })
+  }),
+  // The extinguisher: a hard hiss that tails off.
+  extinguisher: play((t) => {
+    noise({ t, a: 0.02, d: 1.1, peak: 0.22, type: 'highpass', f: 2200, f2: 3600, q: 0.6 })
+    noise({ t, a: 0.02, d: 0.9, peak: 0.1, f: 900, q: 0.8 })
+    tone({ t, f: 180, f2: 120, d: 0.2, peak: 0.12 })
+  }),
+  // A fire going out: steam.
+  fireOut: play((t) => {
+    noise({ t, a: 0.05, d: 1.6, peak: 0.14, type: 'highpass', f: 3000, f2: 1200, q: 0.5, wet: 0.4 })
+    tone({ t, f: 140, f2: 60, d: 0.4, peak: 0.1 })
+  }),
+  // Sprinkler heads opening over the hall.
+  sprinkler: play((t) => {
+    for (let i = 0; i < 3; i++) tone({ t: t + i * 0.12, f: 900 - i * 120, d: 0.06, peak: 0.08, type: 'square', lp: 2400 })
+    noise({ t: t + 0.3, a: 0.4, d: 4.5, peak: 0.12, type: 'highpass', f: 2600, q: 0.4, wet: 0.5 })
+  }),
+  // An ambulance or fire engine somewhere outside (vol by distance).
+  siren: play((t, vol = 1) => {
+    for (let i = 0; i < 4; i++) {
+      tone({ t: t + i * 0.9, f: 660, f2: 940, glide: 0.45, type: 'triangle', a: 0.05, d: 0.42, peak: 0.028 * vol, lp: 2200, wet: 0.85 })
+      tone({ t: t + i * 0.9 + 0.45, f: 940, f2: 660, glide: 0.45, type: 'triangle', a: 0.05, d: 0.42, peak: 0.028 * vol, lp: 2200, wet: 0.85 })
+    }
+  }),
+  // Sent to the medic: a soft two-note confirm.
+  medic: play((t) => {
+    for (const [o, n] of [[0, 4], [0.12, 9]]) tone({ t: t + o, f: hz(C5 + n), type: 'triangle', a: 0.01, d: 0.35, peak: 0.06, wet: 0.4 })
+  }),
+  // --- Hauntings (src/shift/ghosts.js) ---
+  // Something arrives: the air drops out of the room.
+  ghostAppear: play((t, vol = 1) => {
+    noise({ t, a: 0.6, d: 1.6, peak: 0.07 * vol, type: 'lowpass', f: 900, f2: 160, q: 0.7, wet: 0.8, brown: true })
+    for (const [n, det] of [[-17, -14], [-10, 9], [-5, 0]]) tone({ t: t + 0.1, f: hz(C5 + n), detune: det, a: 0.7, d: 1.8, peak: 0.022 * vol, wet: 0.9 })
+    tone({ t: t + 0.5, f: 2900, f2: 2500, glide: 1.4, a: 0.3, d: 1.4, peak: 0.006 * vol, wet: 0.9 })
+  }),
+  // A hollow, breathy voice with no words in it.
+  ghostMoan: play((t, vol = 1) => {
+    const f = rnd(190, 250)
+    for (const [k, det] of [[1, -18], [1.5, 12], [2.02, 0]]) tone({ t, f: f * k, f2: f * k * rnd(0.82, 0.9), glide: 1.6, detune: det, a: 0.5, d: 1.5, peak: 0.02 * vol, lp: 1400, wet: 0.9, pan: rnd(-0.6, 0.6) })
+    noise({ t, a: 0.5, d: 1.4, peak: 0.03 * vol, f: 700, f2: 420, q: 2.4, wet: 0.9 })
+  }),
+  // It went through you.
+  ghostScream: play((t) => {
+    for (const [f, det] of [[520, -25], [784, 25], [1046, 0], [1568, 10]]) tone({ t, f, f2: f * 1.6, glide: 0.5, detune: det, type: 'sawtooth', a: 0.02, d: 0.9, peak: 0.04, lp: 4200, wet: 0.7 })
+    noise({ t, a: 0.02, d: 1.0, peak: 0.16, f: 1800, f2: 5200, q: 1.2, wet: 0.6 })
+    tone({ t, f: 70, f2: 38, d: 0.9, peak: 0.5 })
+  }),
+  // Crying, somewhere else in the building: three or four short broken sobs.
+  sob: play((t, vol = 1) => {
+    let at = t
+    const n = 3 + Math.floor(Math.random() * 2)
+    for (let i = 0; i < n; i++) {
+      const f = rnd(430, 520) * (1 - i * 0.05)
+      tone({ t: at, f, f2: f * 0.78, glide: 0.22, type: 'triangle', a: 0.03, d: 0.24, peak: 0.05 * vol, lp: 1800, wet: 0.85 })
+      noise({ t: at, a: 0.02, d: 0.2, peak: 0.02 * vol, f: 1500, q: 2, wet: 0.85 })
+      at += rnd(0.26, 0.4)
+    }
+    noise({ t: at + 0.1, a: 0.2, d: 0.5, peak: 0.018 * vol, f: 900, q: 1.2, wet: 0.9 }) // the breath in
+  }),
+  // The crucifix: a struck bell, a rising chord and a rush of air.
+  banish: play((t) => {
+    bell(t, hz(C5 + 7), 0.12, 2.2, { wet: 0.7 })
+    bell(t + 0.04, hz(C5 + 14), 0.07, 1.8, { wet: 0.7 })
+    for (const [o, n] of [[0, 0], [0.05, 7], [0.1, 12], [0.16, 16], [0.22, 19]]) tone({ t: t + o, f: hz(C5 + n), type: 'triangle', a: 0.06, d: 1.3, peak: 0.035, wet: 0.8 })
+    noise({ t, a: 0.02, d: 0.7, peak: 0.12, type: 'highpass', f: 1800, f2: 7000, q: 0.8, wet: 0.5 })
+    tone({ t, f: 110, f2: 55, d: 0.5, peak: 0.3 })
+    sparkles(t + 0.15, 9, 0.9, 0.03)
+  }),
+  // Held up at nothing: the bell alone, small.
+  banishMiss: play((t) => {
+    bell(t, hz(C5 + 7), 0.05, 1.0, { wet: 0.6 })
+    noise({ t, a: 0.02, d: 0.25, peak: 0.03, type: 'highpass', f: 3000, q: 1 })
+  }),
+  // It is ready again.
+  crossReady: play((t) => {
+    bell(t, hz(C5 + 19), 0.03, 0.7, { wet: 0.6 })
+  }),
+  // A room's lights going out: relay clack, tubes ringing down.
+  lightsOut: play((t, vol = 1) => {
+    tone({ t, f: 120, f2: 50, d: 0.14, peak: 0.4 * vol })
+    noise({ t, a: 0.001, d: 0.05, peak: 0.14 * vol, type: 'highpass', f: 2600, q: 2 })
+    tone({ t: t + 0.05, f: 100, f2: 40, glide: 1.1, type: 'sawtooth', a: 0.02, d: 1.1, peak: 0.05 * vol, lp: 600, wet: 0.4 })
+    for (let i = 0; i < 3; i++) bell(t + 0.1 + i * 0.13, rnd(1900, 3200), 0.012 * vol, 0.4, { partials: METAL, wet: 0.6 })
+  }),
+  // Working the breaker back on: arcing while you hold it.
+  breakerArc: play((t) => {
+    for (let i = 0; i < 5; i++) noise({ t: t + i * rnd(0.03, 0.07), a: 0.001, d: 0.04, peak: 0.07, type: 'highpass', f: rnd(2500, 6500), q: 3 })
+    tone({ t, f: 100, type: 'sawtooth', a: 0.02, d: 0.3, peak: 0.03, lp: 420 })
+  }),
+  // A taser dart through something that is not there.
+  passThrough: play((t) => {
+    noise({ t, a: 0.01, d: 0.35, peak: 0.08, f: 2400, f2: 600, q: 2, wet: 0.7 })
+    tone({ t, f: 880, f2: 220, glide: 0.4, a: 0.01, d: 0.4, peak: 0.04, wet: 0.8 })
+  }),
+  // --- Coworkers (src/shift/coworkers.js) ---
+  // A slurp of bad coffee.
+  sip: play((t, vol = 1) => {
+    noise({ t, a: 0.08, d: 0.3, peak: 0.07 * vol, f: 2600, f2: 4200, q: 3 })
+    noise({ t: t + 0.42, a: 0.05, d: 0.3, peak: 0.03 * vol, f: 900, f2: 500, q: 0.9 })
+  }),
+  // A bite of a stale donut, with chewing.
+  munch: play((t, vol = 1) => {
+    for (const [o, p] of [[0, 1], [0.24, 0.6], [0.44, 0.6], [0.64, 0.5]]) {
+      noise({ t: t + o, a: 0.004, d: 0.07, peak: 0.09 * p * vol, type: 'lowpass', f: 1100, q: 0.8 })
+      noise({ t: t + o, a: 0.002, d: 0.03, peak: 0.04 * p * vol, type: 'highpass', f: 3000, q: 2 })
+    }
+  }),
+  trustUp: play((t) => {
+    for (const [o, n] of [[0, 0], [0.1, 7]]) tone({ t: t + o, f: hz(C5 + n), type: 'triangle', a: 0.004, d: 0.28, peak: 0.06, wet: 0.3 })
+  }),
+  trustDown: play((t) => {
+    for (const [o, n] of [[0, 3], [0.14, -2]]) tone({ t: t + o, f: hz(C5 - 12 + n), type: 'triangle', a: 0.004, d: 0.34, peak: 0.07, wet: 0.3 })
+  }),
+  // --- Security cameras (src/shift/cameras.js) ---
+  // The monitor wall waking up: a degauss thump and a rising whine.
+  camOn: play((t) => {
+    tone({ t, f: 60, f2: 38, d: 0.3, peak: 0.3 })
+    tone({ t: t + 0.02, f: 2400, f2: 15000, glide: 0.5, a: 0.02, d: 0.6, peak: 0.012 })
+    noise({ t, a: 0.01, d: 0.35, peak: 0.08, f: 3000, f2: 700, q: 1 })
+  }),
+  // Switching feed: a relay click and a burst of snow.
+  camSwitch: play((t) => {
+    noise({ t, a: 0.001, d: 0.025, peak: 0.16, type: 'highpass', f: 2200, q: 2 })
+    noise({ t: t + 0.02, a: 0.01, d: 0.16, peak: 0.06, f: 4200, q: 0.7 })
+    tone({ t, f: 140, f2: 90, d: 0.06, peak: 0.12 })
+  }),
+  // Interference: something that is not a person is close to the lens. k = 0..1.
+  camStatic: play((t, k = 0.5) => {
+    noise({ t, a: 0.02, d: 0.3 + k * 0.3, peak: 0.05 + k * 0.08, f: 5200, f2: 1800, q: 0.6 })
+    for (let i = 0; i < 3; i++) tone({ t: t + rnd(0, 0.3), f: rnd(600, 2400), type: 'square', a: 0.001, d: 0.03, peak: 0.02 * k, lp: 3000 })
+  }),
+  // Thermal imaging on / off.
+  camThermal: play((t, on = true) => {
+    tone({ t, f: on ? 300 : 900, f2: on ? 900 : 300, glide: 0.2, type: 'triangle', a: 0.01, d: 0.25, peak: 0.06, wet: 0.2 })
+    noise({ t: t + 0.05, a: 0.05, d: 0.25, peak: 0.03, f: 6000, q: 2 })
+  }),
+  // Rewind: tape running backwards, fast.
+  camRewind: play((t) => {
+    for (const det of [-14, 14]) tone({ t, f: 240, f2: 1500, glide: 0.5, detune: det, type: 'sawtooth', a: 0.03, d: 1.3, peak: 0.02, lp: 2600 })
+    for (let i = 0; i < 14; i++) noise({ t: t + i * 0.09, a: 0.001, d: 0.03, peak: 0.05, type: 'highpass', f: 3600, q: 3 })
+  }),
+  // --- Screening room (src/shift/screening.js) ---
+  // Lie detector: the paper motor starts and the pens settle on the chart.
+  polyStart: play((t) => {
+    tone({ t, f: 48, f2: 92, glide: 0.5, type: 'sawtooth', a: 0.1, d: 1.2, peak: 0.04, lp: 400 })
+    for (let i = 0; i < 7; i++) noise({ t: t + 0.3 + i * 0.12, a: 0.002, d: 0.05, peak: 0.035, type: 'highpass', f: 5200, q: 4, pan: rnd(-0.3, 0.3) })
+    tone({ t: t + 1.1, f: hz(C5 + 7), type: 'triangle', d: 0.1, peak: 0.05 })
+  }),
+  // A pen scratching hard across the chart (a response).
+  polyPen: play((t, k = 1) => {
+    noise({ t, a: 0.01, d: 0.22, peak: 0.06 * k, type: 'highpass', f: 4200, f2: 6500, q: 3 })
+    noise({ t: t + 0.05, a: 0.01, d: 0.12, peak: 0.03 * k, f: 2400, q: 6 })
+  }),
+  // Brain scanner: the halo spins up as it comes down.
+  brainSpin: play((t) => {
+    for (const det of [-10, 10]) tone({ t, f: 90, f2: 520, glide: 1.5, detune: det, type: 'sawtooth', a: 0.2, d: 1.9, peak: 0.022, lp: 1800, wet: 0.3 })
+    noise({ t, a: 0.6, d: 1.3, peak: 0.04, f: 800, f2: 5200, q: 2, wet: 0.3 })
+    for (let i = 0; i < 5; i++) tone({ t: t + 0.5 + i * 0.26, f: hz(C5 + 12 + i * 2), type: 'triangle', a: 0.003, d: 0.08, peak: 0.03 })
+  }),
+  // One slice: a clean capture, or a smeared one.
+  sliceHit: play((t) => {
+    tone({ t, f: hz(C5 + 12), type: 'square', a: 0.002, d: 0.06, peak: 0.04, lp: 3200 })
+    tone({ t: t + 0.05, f: hz(C5 + 19), type: 'triangle', a: 0.003, d: 0.2, peak: 0.06, wet: 0.25 })
+  }),
+  sliceMiss: play((t) => {
+    noise({ t, a: 0.004, d: 0.22, peak: 0.1, f: 1300, f2: 400, q: 1.2 })
+    tone({ t, f: 150, f2: 110, type: 'square', d: 0.16, peak: 0.05, lp: 900 })
+  }),
+  // Desk intercom: a mic click, a two-tone chime and a breath of line noise.
+  intercomCall: play((t) => {
+    noise({ t, a: 0.001, d: 0.03, peak: 0.1, type: 'highpass', f: 2600, q: 1 })
+    bell(t + 0.06, hz(C5 + 4), 0.06, 0.7, { wet: 0.4 })
+    bell(t + 0.3, hz(C5), 0.06, 0.9, { wet: 0.4 })
+    noise({ t: t + 0.05, a: 0.1, d: 1.1, peak: 0.02, f: 1800, q: 0.6, wet: 0.2 })
+  }),
+  // Sliding steel door: air release, a motor run and the stop. vol 0..1 by distance.
+  secDoor: play((t, open = true, vol = 1) => {
+    noise({ t, a: 0.01, d: 0.35, peak: 0.1 * vol, type: 'highpass', f: open ? 3200 : 2400, q: 0.7, wet: 0.2 })
+    tone({ t: t + 0.05, f: open ? 70 : 96, f2: open ? 96 : 66, glide: 0.4, type: 'sawtooth', a: 0.05, d: 0.45, peak: 0.05 * vol, lp: 520 })
+    noise({ t: t + 0.05, a: 0.05, d: 0.45, peak: 0.05 * vol, type: 'lowpass', f: 700, brown: true })
+    tone({ t: t + 0.46, f: 130, f2: 60, d: 0.14, peak: 0.28 * vol })
+    noise({ t: t + 0.46, d: 0.06, peak: 0.1 * vol, type: 'lowpass', f: 1400 })
+  }),
+  // Wrist restraints: two ratchet snaps (or the release when `open`).
+  cuffs: play((t, open = false) => {
+    for (const o of open ? [0] : [0, 0.07]) {
+      noise({ t: t + o, a: 0.001, d: 0.035, peak: 0.2, type: 'highpass', f: 3400, q: 2 })
+      tone({ t: t + o, f: open ? 900 : 1400, f2: open ? 1500 : 700, d: 0.05, peak: 0.08, type: 'square', lp: 4000 })
+    }
+    tone({ t: t + (open ? 0.02 : 0.09), f: 180, f2: 90, d: 0.12, peak: 0.2 })
+  }),
+  // The exam lamp's switch, with the filament ringing up.
+  lampClick: play((t) => {
+    noise({ t, a: 0.001, d: 0.02, peak: 0.14, type: 'highpass', f: 2800, q: 2 })
+    tone({ t: t + 0.01, f: 220, f2: 140, d: 0.05, peak: 0.1 })
+    tone({ t: t + 0.03, f: 3200, f2: 4200, glide: 0.3, a: 0.05, d: 0.4, peak: 0.012 })
+  }),
+  // Fingerprint pad: a rising sweep with scanner ticks.
+  scanSweep: play((t) => {
+    tone({ t, f: 320, f2: 1250, glide: 1.3, type: 'triangle', a: 0.05, d: 1.4, peak: 0.045, wet: 0.2 })
+    for (let i = 0; i < 9; i++) noise({ t: t + 0.1 + i * 0.14, a: 0.001, d: 0.02, peak: 0.05, type: 'highpass', f: 4200, q: 3 })
+    tone({ t: t + 1.36, f: hz(C5 + 12), type: 'triangle', d: 0.12, peak: 0.06 })
+  }),
+  // One eye checked.
+  eyeDone: play((t) => {
+    tone({ t, f: hz(C5 + 7), type: 'triangle', a: 0.004, d: 0.16, peak: 0.07, wet: 0.2 })
+    tone({ t: t + 0.07, f: hz(C5 + 14), type: 'triangle', a: 0.004, d: 0.2, peak: 0.06, wet: 0.25 })
+  }),
+  // The print's core locks on the record.
+  printLock: play((t) => {
+    for (const [o, n] of [[0, 0], [0.06, 5], [0.12, 12]]) tone({ t: t + o, f: hz(C5 + n), type: 'square', a: 0.002, d: 0.08, peak: 0.04, lp: 3000 })
+    noise({ t: t + 0.15, a: 0.2, d: 0.4, peak: 0.03, f: 2000, f2: 5000, q: 2, wet: 0.3 })
+  }),
+  // Machine readings.
+  readingPass: play((t) => {
+    for (const [o, n] of [[0, 0], [0.09, 4], [0.18, 7]]) tone({ t: t + o, f: hz(C5 + n), type: 'triangle', a: 0.004, d: 0.3, peak: 0.07, wet: 0.3 })
+  }),
+  readingFail: play((t) => {
+    for (const o of [0, 0.16, 0.32]) tone({ t: t + o, f: 196, type: 'square', a: 0.004, d: 0.11, peak: 0.07, lp: 1400 })
+    for (const n of [0, 1, 6]) tone({ t: t + 0.1, f: hz(C5 - 17 + n), type: 'sawtooth', a: 0.3, d: 1.1, peak: 0.022, lp: 800, wet: 0.6 })
+    tone({ t: t + 0.05, f: 58, f2: 36, d: 0.7, peak: 0.3 })
+  }),
+  readingUnclear: play((t) => {
+    tone({ t, f: 330, f2: 250, glide: 0.25, type: 'triangle', d: 0.3, peak: 0.07, wet: 0.2 })
+    noise({ t: t + 0.05, a: 0.02, d: 0.25, peak: 0.05, f: 1500, q: 1.5 })
+  }),
+  // The decision buttons: a heavy, hollow thock.
+  bigButton: play((t) => {
+    tone({ t, f: 150, f2: 70, d: 0.12, peak: 0.35 })
+    noise({ t, a: 0.001, d: 0.04, peak: 0.12, type: 'lowpass', f: 1800 })
+    tone({ t: t + 0.08, f: 420, d: 0.05, peak: 0.03, type: 'square', lp: 1500 })
+  }),
+  // Someone sits down on a bolted steel chair.
+  chairSit: play((t) => {
+    noise({ t, a: 0.02, d: 0.14, peak: 0.08, type: 'lowpass', f: 500, brown: true })
+    tone({ t: t + 0.05, f: 520, f2: 380, glide: 0.2, type: 'sawtooth', a: 0.03, d: 0.22, peak: 0.02, lp: 1600 })
+    tone({ t: t + 0.02, f: 95, f2: 60, d: 0.14, peak: 0.16 })
+  }),
+  // --- Fear (src/shift/fear.js) ---
+  // One breath: 'in' is thin and rising, 'out' is lower and longer. k = how shaky (0..1).
+  breath: play((t, dir = 'in', k = 0, vol = 1) => {
+    if (dir === 'in') {
+      noise({ t, a: 0.18, d: 0.34, peak: 0.05 * vol, f: 1500, f2: 2600, q: 0.9, wet: 0.12 })
+      if (k > 0.5) for (const o of [0.12, 0.22]) noise({ t: t + o, a: 0.02, d: 0.06, peak: 0.03 * vol * k, f: 2400, q: 2 })
+    } else {
+      noise({ t, a: 0.1, d: 0.6 - k * 0.2, peak: 0.06 * vol, f: 1100, f2: 500, q: 0.8, wet: 0.15 })
+      if (k > 0.6) tone({ t: t + 0.05, f: 190, f2: 150, type: 'triangle', a: 0.08, d: 0.3, peak: 0.012 * vol * k, lp: 700 })
+    }
+  }),
+  // A fear stage is crossed: a dissonant swell that gets nastier with the stage (1..3).
+  fearSting: play((t, stage = 1) => {
+    const root = [-17, -19, -22][Math.min(2, stage - 1)]
+    for (const n of stage >= 3 ? [0, 1, 6, 13] : stage === 2 ? [0, 6, 11] : [0, 7]) for (const det of [-8, 8]) tone({ t, f: hz(C5 + root + n), type: 'sawtooth', detune: det, a: 0.5, d: 1.4 + stage * 0.3, peak: 0.016 + stage * 0.006, lp: 700 + stage * 300, wet: 0.7 })
+    noise({ t: t + 0.3, a: 0.5, d: 0.9, peak: 0.03 * stage, f: 500, f2: 3000, q: 1.5, wet: 0.7 })
+    if (stage >= 2) tone({ t: t + 0.55, f: 52, f2: 34, d: 0.9, peak: 0.3 })
+  }),
+  // A face that is not there, for a blink: a tiny digital tear.
+  faceGlitch: play((t) => {
+    for (let i = 0; i < 4; i++) noise({ t: t + i * 0.022, a: 0.001, d: 0.02, peak: 0.07, type: 'highpass', f: rnd(2500, 7000), q: 3, pan: rnd(-0.5, 0.5) })
+    tone({ t, f: 70, f2: 50, d: 0.12, peak: 0.12 })
+  }),
+  // The watcher comes apart: a breath sucked backwards and a low drop.
+  shadowVanish: play((t, vol = 1) => {
+    noise({ t, a: 0.35, d: 0.12, peak: 0.12 * vol, f: 500, f2: 5000, q: 1.4, wet: 0.7 })
+    for (let i = 0; i < 4; i++) noise({ t: t + 0.3 + i * 0.07, a: 0.03, d: 0.16, peak: 0.04 * vol, f: rnd(1400, 3200), q: 5, wet: 0.8, pan: rnd(-0.9, 0.9) })
+    tone({ t: t + 0.36, f: 110, f2: 36, d: 0.7, peak: 0.28 * vol, wet: 0.3 })
+  }),
+  // It has noticed you looking: three dry clicks and a rising hiss.
+  shadowNotice: play((t, vol = 1) => {
+    for (const o of [0, 0.11, 0.2]) noise({ t: t + o, a: 0.001, d: 0.025, peak: 0.09 * vol, type: 'highpass', f: 3200, q: 2, pan: rnd(-0.6, 0.6) })
+    noise({ t: t + 0.1, a: 0.4, d: 0.2, peak: 0.05 * vol, f: 900, f2: 3600, q: 3, wet: 0.6 })
+  }),
+  // Crashing out: a choked cry...
+  scream: play((t) => {
+    for (const [o, f, d] of [[0, 520, 0.5], [0.04, 780, 0.42]]) tone({ t: t + o, f, f2: f * 0.55, glide: 0.5, type: 'sawtooth', a: 0.03, d, peak: 0.07, lp: 2400, wet: 0.35 })
+    noise({ t, a: 0.02, d: 0.5, peak: 0.12, f: 1900, f2: 900, q: 1.1, wet: 0.3 })
+    noise({ t: t + 0.5, a: 0.05, d: 0.5, peak: 0.07, f: 900, f2: 400, q: 0.9, wet: 0.3 })
+  }),
+  // ...the body hitting the carpet...
+  bodyFall: play((t) => {
+    tone({ t, f: 95, f2: 34, d: 0.35, peak: 0.6 })
+    noise({ t, d: 0.2, peak: 0.22, type: 'lowpass', f: 420, brown: true })
+    noise({ t: t + 0.12, d: 0.16, peak: 0.1, type: 'lowpass', f: 900 })
+    tone({ t: t + 0.16, f: 70, f2: 40, d: 0.2, peak: 0.25 })
+    for (const o of [0.28, 0.36, 0.5]) noise({ t: t + o, a: 0.002, d: 0.05, peak: 0.04, f: 2600, q: 3, pan: rnd(-0.5, 0.5) }) // keys, radio, badge
+  }),
+  // ...and the ringing that fills the dark.
+  tinnitus: play((t, d = 3) => {
+    for (const [f, p] of [[6100, 0.02], [6170, 0.014], [3050, 0.008]]) tone({ t, f, a: 0.5, d, peak: p })
+  }),
+  // Coming round: a huge gasp, two coughs, a shaky breath out.
+  wakeGasp: play((t) => {
+    noise({ t, a: 0.3, d: 0.25, peak: 0.16, f: 900, f2: 3200, q: 1, wet: 0.2 })
+    tone({ t: t + 0.05, f: 240, f2: 420, glide: 0.3, type: 'triangle', a: 0.2, d: 0.2, peak: 0.03, lp: 1200 })
+    for (const [o, p] of [[0.75, 1], [0.95, 0.7]]) {
+      noise({ t: t + o, a: 0.006, d: 0.09, peak: 0.11 * p, f: 850, f2: 480, q: 1.2, wet: 0.15 })
+      tone({ t: t + o, f: 140, f2: 100, type: 'sawtooth', a: 0.004, d: 0.08, peak: 0.05 * p, lp: 800 })
+    }
+    noise({ t: t + 1.4, a: 0.15, d: 0.8, peak: 0.06, f: 1100, f2: 450, q: 0.8, wet: 0.2 })
+  }),
   crashOut: play((t) => {
     for (const n of [0, 1, 7]) tone({ t, f: 220 * Math.pow(2, n / 12), f2: 55 * Math.pow(2, n / 12), glide: 2.2, type: 'sawtooth', a: 0.05, d: 2.4, peak: 0.05, lp: 1400, wet: 0.6 })
     tone({ t: t + 0.1, f: 60, f2: 28, d: 2, peak: 0.45 })
     noise({ t, a: 0.3, d: 2, peak: 0.12, type: 'lowpass', f: 600, f2: 80, brown: true, wet: 0.6 })
+  }),
+  // --- People: small human sounds (pitch = the speaker's voice, vol = 0..1 by distance) ---
+  cough: play((t, pitch = 1, vol = 1) => {
+    for (const [o, p] of [[0, 1], [0.13, 0.8], [0.25, 0.6]]) {
+      noise({ t: t + o, a: 0.006, d: 0.08, peak: 0.1 * p * vol, f: 900 * pitch, f2: 500 * pitch, q: 1.2, wet: 0.15 })
+      tone({ t: t + o, f: 150 * pitch, f2: 105 * pitch, type: 'sawtooth', a: 0.004, d: 0.07, peak: 0.05 * p * vol, lp: 800 })
+    }
+  }),
+  sniff: play((t, pitch = 1, vol = 1) => {
+    for (const o of [0, 0.14]) noise({ t: t + o, a: 0.02, d: 0.08, peak: 0.07 * vol, type: 'highpass', f: 2400 * pitch, q: 0.8, wet: 0.1 })
+  }),
+  sigh: play((t, pitch = 1, vol = 1) => {
+    noise({ t, a: 0.35, d: 0.6, peak: 0.07 * vol, f: 1400 * pitch, f2: 500 * pitch, q: 0.9, wet: 0.2 })
+    tone({ t: t + 0.1, f: 210 * pitch, f2: 150 * pitch, type: 'triangle', a: 0.25, d: 0.5, peak: 0.025 * vol, lp: 900 })
+  }),
+  yawn: play((t, pitch = 1, vol = 1) => {
+    noise({ t, a: 0.5, d: 0.9, peak: 0.07 * vol, f: 1000 * pitch, f2: 400 * pitch, q: 0.8, wet: 0.2 })
+    tone({ t: t + 0.2, f: 260 * pitch, f2: 120 * pitch, glide: 1.1, type: 'triangle', a: 0.35, d: 0.8, peak: 0.04 * vol, lp: 1000, wet: 0.2 })
+  }),
+  gasp: play((t, pitch = 1, vol = 1) => {
+    noise({ t, a: 0.06, d: 0.2, peak: 0.12 * vol, f: 800 * pitch, f2: 2600 * pitch, q: 1.1, wet: 0.2 })
+    tone({ t, f: 300 * pitch, f2: 480 * pitch, type: 'triangle', a: 0.02, d: 0.18, peak: 0.04 * vol, lp: 1800 })
+  }),
+  // "Hm-hm": a short two-note acknowledgement.
+  hmm: play((t, pitch = 1, vol = 1) => {
+    for (const [o, f] of [[0, 190], [0.16, 230]]) tone({ t: t + o, f: f * pitch, f2: f * pitch * 0.95, type: 'triangle', a: 0.02, d: 0.14, peak: 0.05 * vol, lp: 700 })
+  }),
+  laugh: play((t, pitch = 1, vol = 1) => {
+    for (let i = 0; i < 4; i++) {
+      const f = (250 - i * 14) * pitch * rnd(0.95, 1.05)
+      tone({ t: t + i * 0.13, f, f2: f * 0.8, type: 'triangle', a: 0.01, d: 0.09, peak: 0.07 * vol, lp: 1800 })
+      noise({ t: t + i * 0.13, a: 0.01, d: 0.06, peak: 0.02 * vol, f: 2200 * pitch, q: 2 })
+    }
+  }),
+  // Throat clear.
+  throat: play((t, pitch = 1, vol = 1) => {
+    noise({ t, a: 0.05, d: 0.22, peak: 0.08 * vol, f: 600 * pitch, f2: 1400 * pitch, q: 2.5, brown: true })
+    tone({ t: t + 0.04, f: 120 * pitch, f2: 170 * pitch, type: 'sawtooth', a: 0.03, d: 0.18, peak: 0.04 * vol, lp: 700 })
+  }),
+  // A staff radio: squelch click, garbled voice, closing squelch.
+  radio: play((t, pitch = 1, vol = 1) => {
+    noise({ t, a: 0.002, d: 0.06, peak: 0.1 * vol, f: 2600, q: 0.6, wet: 0.05 })
+    tone({ t, f: 1800, f2: 1200, type: 'square', a: 0.002, d: 0.05, peak: 0.02 * vol, lp: 3000 })
+    const syl = 5 + Math.floor(rnd(0, 5))
+    for (let i = 0; i < syl; i++) {
+      const at = t + 0.12 + i * rnd(0.09, 0.16)
+      const f = rnd(160, 300) * pitch
+      tone({ t: at, f, f2: f * rnd(0.8, 1.2), type: 'sawtooth', a: 0.008, d: 0.07, peak: 0.045 * vol, lp: 1400 })
+      noise({ t: at, a: 0.005, d: 0.06, peak: 0.02 * vol, f: 1500, q: 4 })
+    }
+    const end = t + 0.2 + syl * 0.13
+    noise({ t: end, a: 0.002, d: 0.08, peak: 0.1 * vol, f: 2200, q: 0.6, wet: 0.05 })
+    tone({ t: end, f: 1100, f2: 700, type: 'square', a: 0.002, d: 0.06, peak: 0.018 * vol, lp: 3000 })
+  }),
+  // Key ring jingle.
+  keys: play((t, pitch = 1, vol = 1) => {
+    for (let i = 0; i < 7; i++) bell(t + i * rnd(0.025, 0.06), rnd(2200, 3600) * pitch, 0.02 * vol, 0.12, { partials: METAL, wet: 0.12, pan: rnd(-0.2, 0.2) })
+  }),
+  // Belt gear / uniform rustle.
+  rustle: play((t, pitch = 1, vol = 1) => {
+    noise({ t, a: 0.03, d: 0.16, peak: 0.05 * vol, type: 'highpass', f: 2800 * pitch, q: 0.5, wet: 0.08 })
+    noise({ t: t + 0.08, a: 0.02, d: 0.1, peak: 0.03 * vol, f: 1800, q: 0.7 })
+  }),
+  // A person's footstep heard from a distance (surface: tile | carpet | asphalt | metal).
+  stepFar: play((t, surface = 'carpet', vol = 0.4) => {
+    sfx.footstep(surface, Math.max(0.05, Math.min(1, vol)))
+  }),
+  // The surprised "huh?" blip (startle).
+  huh: play((t, pitch = 1, vol = 1) => {
+    tone({ t, f: 210 * pitch, f2: 330 * pitch, type: 'triangle', a: 0.01, d: 0.16, peak: 0.07 * vol, lp: 1800 })
+    noise({ t, a: 0.01, d: 0.1, peak: 0.03 * vol, f: 1800, q: 2 })
+  }),
+  // Phone ringtone buzz.
+  phoneBuzz: play((t, pitch = 1, vol = 1) => {
+    for (let i = 0; i < 3; i++) tone({ t: t + i * 0.22, f: 105 * pitch, type: 'square', a: 0.01, d: 0.16, peak: 0.05 * vol, lp: 500, wet: 0.1 })
   }),
 })
 
@@ -1149,11 +1806,6 @@ function updateIndoor(t) {
     else if (r < 0.7) doorSlam(at)
     else creak(at)
     b.nextEvent = t + rnd(18, 40) * (1 - tension * 0.5)
-  }
-  // A heartbeat creeps in once stress is high.
-  if (tension > 0.68 && t > b.nextBeat && !muted) {
-    sfx.heartbeat(Math.min(1, (tension - 0.6) * 2.5))
-    b.nextBeat = t + 1.25 - tension * 0.5
   }
 }
 
