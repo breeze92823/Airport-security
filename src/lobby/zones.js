@@ -125,8 +125,8 @@ export function createZones(root, { createEmitter, isLocked, events }) {
       sub = `Finish Shift ${z.def.unlockShift}`
     } else {
       title = `${Math.min(z.count, z.def.max)}/${z.def.max}`
-      const short = z.online && z.count > 0 && z.count < (z.def.min ?? 1)
-      sub = z.phase === 'launching' ? 'LAUNCHING...' : z.phase === 'counting' ? `STARTING IN ${Math.ceil(z.timer)}` : short ? `NEED ${z.def.min} PLAYERS` : 'WAITING...'
+      const need = (z.def.min ?? 1) - z.count // a zone that is not full yet does not start: it waits for players
+      sub = z.phase === 'launching' ? 'LAUNCHING...' : z.phase === 'counting' ? `STARTING IN ${Math.ceil(z.timer)}` : need > 0 && (z.def.min ?? 1) > 1 ? `WAITING FOR ${need} MORE` : 'WAITING...'
     }
     const key = `${title}|${sub}|${notice.strip}`
     if (key === z.lastShown) return
@@ -200,7 +200,7 @@ export function createZones(root, { createEmitter, isLocked, events }) {
               z.phaseT = 2.5
               z.timer = z.def.countdown
             }
-          } else if (z.count > 0) {
+          } else if (z.count >= (z.def.min ?? 1) && z.count > 0) {
             if (z.phase === 'idle') {
               z.phase = 'counting'
               z.timer = z.def.countdown

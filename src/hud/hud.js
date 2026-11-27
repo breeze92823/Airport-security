@@ -4,7 +4,7 @@
 // Shop, Classes, Rewards, Quests and crate-opening windows. Everything costs
 // cash; nothing is ever sold for premium currency.
 import './hud.css'
-import { CLASSES, CRATES, ECONOMY, GEAR, LOBBY, PLAYTIME_REWARDS, RARITIES, SHOP } from '../config.js'
+import { CLASSES, CLASSES_ENABLED, CRATES, ECONOMY, GEAR, LOBBY, PLAYTIME_REWARDS, RARITIES, SHOP } from '../config.js'
 import * as S from '../game/state.js'
 import { sfx, isMuted, setMuted } from '../audio.js'
 import * as bloxity from '../bloxity.js'
@@ -81,6 +81,7 @@ export function createHud({ fx, thumbs, onInteract }) {
   btn('cart', 'SHOP', () => open('shop'))
   const bClasses = btn('people', 'CLASSES', () => open('classes'))
   bClasses.appendChild(el('i', 'ribbon', 'NEW'))
+  if (!CLASSES_ENABLED) bClasses.style.display = 'none'
   const bSound = el('button', 'side-btn small', isMuted() ? ICON.mute : ICON.sound)
   bSound.type = 'button'
   bSound.setAttribute('aria-label', 'Sound')
@@ -184,6 +185,7 @@ export function createHud({ fx, thumbs, onInteract }) {
 
   function open(name, o = {}) {
     if (busy) return
+    if (name === 'classes' && !CLASSES_ENABLED) return
     if (current !== name) sfx.open()
     current = name
     opts = o
@@ -597,7 +599,7 @@ export function createHud({ fx, thumbs, onInteract }) {
       } catch {
         // Ignore.
       }
-      if (!S.state.owned.includes('marshal')) {
+      if (CLASSES_ENABLED && !S.state.owned.includes('marshal')) {
         if (thumbs.marshal) offer.querySelector('.offer-pic').innerHTML = `<img src="${thumbs.marshal}" alt="">`
         offer.classList.add('on')
         sfx.notify()

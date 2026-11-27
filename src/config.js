@@ -285,9 +285,9 @@ export const LOBBY = {
   // Shift zones in a row in front of the terminal; stepping in starts a countdown.
   zones: [
     { id: 'solo', label: 'SOLO', x: -16.5, z: -23, max: 1, countdown: 6 },
-    { id: 'duo', label: 'DUO', x: -5.5, z: -23, max: 2, countdown: 10 },
-    { id: 'squad', label: 'SQUAD', x: 5.5, z: -23, max: 4, countdown: 12 },
-    { id: 'hard', label: 'HARD MODE', x: 16.5, z: -23, max: 4, min: 2, countdown: 12, unlockShift: 6 }, // min: real players needed (online)
+    { id: 'duo', label: 'DUO', x: -5.5, z: -23, max: 2, min: 2, countdown: 10 }, // min: the shift waits until this many real players stand in it
+    { id: 'squad', label: 'SQUAD', x: 5.5, z: -23, max: 4, min: 4, countdown: 12 },
+    { id: 'hard', label: 'HARD MODE', x: 16.5, z: -23, max: 4, min: 4, countdown: 12, unlockShift: 6 },
     { id: 'endless', label: 'ENDLESS', x: 27.5, z: -23, max: 1, countdown: 6, unlockShift: 20 },
   ],
   zoneSize: { w: 8, d: 6.5, h: 3.2 },
@@ -310,6 +310,8 @@ export const TEAM = {
   fullSeconds: 3, // a full zone cuts the countdown to this (offline mirror of the server)
 }
 
+// Switch for the class picker (HUD button, bus zone, statue inspection, Air Marshal offer). Off for now.
+export const CLASSES_ENABLED = false
 export const CLASSES = [
   { id: 'rookie', name: 'Rookie Officer', price: 0, perk: 'Standard issue. Sharp eyes, steady nerves.', colors: { shirt: '#3b5f9e', pants: '#1f2a44', skin: '#f1c27d', hair: '#3a2518' } },
   { id: 'radar', name: 'Radar Operator', price: 1200, perk: 'Hears anomalies coming: +15% detection range.', colors: { shirt: '#24314f', vest: '#ff7a1a', pants: '#2a3350', skin: '#e0ac69', hair: '#5a3a1e' }, gear: 'headset' },
@@ -376,7 +378,7 @@ export const SHOP = [
 ]
 
 export const ECONOMY = {
-  startCash: 300,
+  startCash: 0,
   vaultPay: 150, // cash per Payroll Vault collect
   vaultCooldown: 600, // s between collects
   luckyBadgeBonus: 0.25,
