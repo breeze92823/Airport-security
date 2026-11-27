@@ -46,6 +46,7 @@ import { PHOTO_LAYER, makePassenger, passengerAudio, removePassenger, spawnPasse
 import { CLASSES, caseCard } from './anomalies.js'
 import { buildSoda, buildTaser, createArc, createViewmodel } from './gear.js'
 import { createShiftHud, rankFor } from './hud.js'
+import { createTutorial } from './tutorial.js'
 import { createFear } from './fear.js'
 import { createScreening } from './screening.js'
 import { createCameras } from './cameras.js'
@@ -298,6 +299,51 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
   const rawToast = hud.toast
   hud.toast = (...a) => {
     if (!actor) rawToast.apply(hud, a)
+  }
+
+  // --- First-shift tutorial (tutorial.js): highlights, floor arrows, Skip. Brand-new players only. ---
+  const tutorial = createTutorial({
+    parent: root,
+    origin: OV,
+    hudRoot: hud.root,
+    camera,
+    player,
+    toast: (...a) => hud.toast(...a),
+    onStepDone: (at) => burst(glints, 18, at.x, at.y, at.z, 1.2, 1),
+  })
+  let tutViewed = null // the desk passenger whose View Screen the player has opened (tutorial step)
+  // Which tutorial step the player is on, read from the real desk state: { id, target, stop, ... } or null.
+  function tutorialWanted() {
+    if (!tutorial.active || !st || st.over) return null
+    const hit = (s, id) => ({ mesh: s.hits[id], anchor: toWorld(s.anchors[id], new Vector3()) })
+    if (st.handled >= 1 && !st.team) {
+      // The second passenger is the obvious anomaly: show the player where the taser is.
+      if (st.inv.taser) {
+        tutorial.finish()
+        return null
+      }
+      return { id: 'taser', target: { mesh: globalHits.dock.mesh, anchor: globalHits.dock.anchor }, stop: 2.2 }
+    }
+    const c = cur && !cur.resolved && !cur.node.data.survivor ? cur : null
+    const s = c?.station ?? stations[Math.max(0, st.stationTurn - 1) % stations.length] ?? stations[0]
+    const win = windowName(s)
+    if (!c || !c.greeted) return { id: 'walk', win, target: hit(s, 'window'), stop: 2.6 }
+    const p = c.proc
+    const b = bench[s.index]
+    if (!p.scanned) {
+      const holdingId = held() === 'id'
+      if (!holdingId && s.cardOnDesk()) return { id: 'card', win, target: hit(s, 'card'), stop: 1.9 }
+      return { id: 'scan', win, holdingId, target: hit(s, 'scanner'), stop: 1.9 }
+    }
+    if (tutViewed !== c) return { id: 'view', win, target: hit(s, 'monitor'), stop: 1.9 }
+    if (!p.photo) return { id: 'photo', win, target: hit(s, 'camera'), stop: 1.9 }
+    if (!p.pass && st.holding !== 'pass') {
+      if (b.printing) return { id: 'print', win, printing: true, target: hit(s, 'printer'), stop: 1.9 }
+      if (b.printed) return { id: 'take', win, target: hit(s, 'printer'), stop: 1.9 }
+      if (!c.printed) return { id: 'print', win, target: hit(s, 'printer'), stop: 1.9 }
+    }
+    if (!p.pass) return { id: 'give', win, target: hit(s, 'window'), stop: 2.2 }
+    return null // handed over: the passenger is leaving
   }
 
   // --- X-ray screening (the hall behind the staff door) ---
@@ -1547,7 +1593,10 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
         break
       }
       case 'monitor':
-        if (mineAt(s)) openView(s)
+        if (mineAt(s)) {
+          tutViewed = mineAt(s)
+          openView(s)
+        }
         else {
           sfx.error()
           hud.toast('No signal: nobody at this window.', '')
@@ -2075,6 +2124,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
       })
       return
     }
+    tutorial.finish(true) // the shift ran to its end: the tutorial is over either way
     const blacked = st.blackouts > 0
     S.tickCoworkers(!blacked && st.mistakes === 0 && st.letThrough === 0)
     const bonus = blacked ? 0 : SHIFT.pay.completeBonus(st.n) * (st.hard ? 2 : 1) * (landing.cleared ? 2 : 1) // a Major Incident seen through doubles it
@@ -2150,6 +2200,10 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     const size = Math.max(1, Math.min(TEAM.max, team?.size ?? 1))
     resetState(n, hard, !!en, size, team?.seed ?? 0)
     st.team = team
+    tutViewed = null
+    // Shift 1 of a brand-new player (solo, normal mode): the guided tutorial. Skipped or finished = never again.
+    if (n === 1 && !hard && !en && !team && S.needsTutorial()) tutorial.begin()
+    else tutorial.end()
     crewNow = size
     st.endless = !!en
     st.run = en?.run ?? 1
@@ -2222,6 +2276,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
 
   function exit() {
     active = false
+    tutorial.end()
     passengerAudio.on = false
     camera.far = CAMERA.far
     camera.updateProjectionMatrix()
@@ -2421,6 +2476,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     sun.position.set(player.position.x + 2, 14, player.position.z + 3)
     sun.target.position.set(player.position.x, 0, player.position.z)
     showObjective()
+    tutorial.update(dt, tutorialWanted(), hud.isViewOpen() || cams.open || screening.testOpen || lockdown.active || fear.busy)
 
     // Clock, LED counter, taser label, console blinkers, lockdown button glow.
     st.clockMin += (dt / 2) * endless.clockDir // (it runs backwards while The One Before is at your window)

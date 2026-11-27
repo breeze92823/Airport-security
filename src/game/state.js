@@ -36,6 +36,7 @@ const fresh = () => ({
   bestHard: 0,
   quests: { day: '', list: [] }, // [{ id, progress, done }]
   statuesSeen: [],
+  tutorialDone: false, // finished or skipped the first-shift tutorial (shift/tutorial.js); saved on the server too
   totalEarned: 0,
   crashOuts: 0, // times the fear meter filled on a shift
   trust: { mo: 0, dez: 0, priya: 0 }, // -3..+3: what each coworker thinks of you (shift/coworkers.js)
@@ -70,7 +71,7 @@ function save() {
 
 // --- Server sync (net.js) ---
 // The fields the server stores (Airport-security-backend/src/sanitize.ts); `statuesSeen` rides along.
-const SAVED_KEYS = ['cash', 'owned', 'equipped', 'gear', 'gearOn', 'upgrades', 'gifts', 'perks', 'boostUntil', 'vaultAt', 'bestShift', 'bestHard', 'shifts', 'quests', 'statuesSeen', 'totalEarned']
+const SAVED_KEYS = ['cash', 'owned', 'equipped', 'gear', 'gearOn', 'upgrades', 'gifts', 'perks', 'boostUntil', 'vaultAt', 'bestShift', 'bestHard', 'shifts', 'quests', 'statuesSeen', 'totalEarned', 'tutorialDone']
 // Tells every listener the whole save changed (the cash counter follows state.cash on its own).
 function announceAll() {
   for (const e of ['owned', 'equip', 'perks', 'upgrades', 'gear', 'boost', 'shift', 'quests', 'rewards']) emit(e, e === 'equip' ? state.equipped : undefined)
@@ -85,9 +86,11 @@ export function snapshot() {
 // that was never pushed.
 export function hydrate(doc) {
   const keep = { bestShift: state.bestShift, bestHard: state.bestHard, shifts: state.shifts, totalEarned: state.totalEarned }
+  const tutorial = state.tutorialDone // only ever becomes true: a server doc without it must not bring the tutorial back
   Object.assign(state, fresh())
   for (const k of SAVED_KEYS) if (doc[k] !== undefined) state[k] = doc[k]
   for (const k of Object.keys(keep)) state[k] = Math.max(state[k] ?? 0, keep[k] ?? 0)
+  state.tutorialDone = state.tutorialDone === true || tutorial === true
   if (!state.owned.includes('rookie')) state.owned.unshift('rookie')
   rollQuests()
   save()
@@ -108,6 +111,15 @@ export function setBoostUntil(ms) {
   save()
   emit('boost', state.boostUntil)
 }
+
+// The first-shift tutorial was finished or skipped: never shown again (and pushed to the server).
+export function setTutorialDone() {
+  if (state.tutorialDone) return
+  state.tutorialDone = true
+  save()
+}
+// A brand-new player: no shift finished yet and the tutorial not done or skipped.
+export const needsTutorial = () => !state.tutorialDone && !(state.bestShift > 0) && !(state.shifts > 0)
 
 export const boostActive = () => Date.now() < state.boostUntil
 export const classById = (id) => CLASSES.find((c) => c.id === id)

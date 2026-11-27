@@ -1101,7 +1101,7 @@ export function createSecurity(hall, ctx) {
   }
 
   // --- Targets for the shift's crosshair picker ---
-  const archBusy = () => !!cur && ['inArch', 'bodyScan', 'bodyDone'].includes(cur.stage)
+  const archBusy = () => !!cur && !!cur.bs // the passenger's own body scan (runs alongside the bag X-ray)
   function targets() {
     const out = []
     const a = anchorsNow()
@@ -1110,19 +1110,18 @@ export function createSecurity(hall, ctx) {
     // through the check, the arch scans whoever stands in it.
     if (cur && cur.step === 2 && cur.stage === 'ready') t('start', B.start.hit, a.start, 'Start Conveyor')
     else if (!(cur && FLOW.has(cur.stage))) t('start', B.start.hit, a.start, manualBelt ? 'Stop Conveyor' : 'Start Conveyor')
-    if (cur?.step === 5 && cur.stage === 'inArch') t('ped', hall.pedestal.hit, a.ped, 'Scan Passenger')
-    else if (!archBusy() && free.state !== 'scan') t('ped', hall.pedestal.hit, a.ped, 'Scan Person')
+    if (!archBusy() && free.state !== 'scan') t('ped', hall.pedestal.hit, a.ped, 'Scan Person')
     if (!cur) return out
     if (cur.insp?.phase === 'ready' && !cur.insp.found) {
       cur.insp.items.forEach((it, i) => {
         if (!it.done) t(`item${i}`, it.hit, it.anchor, `Inspect ${itemName(it.def.t)}`)
       })
     }
-    if (cur.step === 4 && cur.stage === 'xrayDone') {
+    if (cur.stage === 'xrayDone') {
       t('pass', B.pass.hit, a.pass, 'Approve')
       t('deny', B.deny.hit, a.deny, 'Deny')
     }
-    if (cur.step === 6) {
+    if (cur.bs === 'done' && !cur.insp) {
       t('kpass', B.kpass.hit, a.kpass, 'Approve')
       t('kdeny', B.kdeny.hit, a.kdeny, 'Deny')
     }
@@ -1143,7 +1142,9 @@ export function createSecurity(hall, ctx) {
     sfx.beltStart()
     beltWant = 0.55
     c.stage = 'toTunnel'
-    setStep(3, 'Scanning... hang on a second.')
+    c.par = true // the passenger walks into the body scanner while the bag is X-rayed
+    setStep(3, 'Both scans are running at once...')
+    toArch(c)
   }
 
   function interact(id) {
@@ -1162,7 +1163,7 @@ export function createSecurity(hall, ctx) {
       hud.toast(manualBelt ? 'X-ray conveyor ON' : 'X-ray conveyor OFF', manualBelt ? 'good' : '')
       return
     }
-    if (id === 'sec:ped' && !(cur?.step === 5 && cur.stage === 'inArch')) {
+    if (id === 'sec:ped') {
       hall.pedestal.press = 1
       sfx.buttonPress()
       triggerFreeScan(true)
@@ -1179,11 +1180,6 @@ export function createSecurity(hall, ctx) {
         press('deny')
         bagDecision(false)
         break
-      case 'sec:ped':
-        hall.pedestal.press = 1
-        sfx.buttonPress()
-        startBodyScan()
-        break
       case 'sec:kpass':
         press('kpass')
         bodyDecision(true)
@@ -1198,13 +1194,23 @@ export function createSecurity(hall, ctx) {
   }
 
   function toArch(c) {
-    setStep(5, 'Press Scan Passenger to check them in the body scanner.')
     walkTo(c.node, [hp(L.laneX, 13.6), hp(L.laneX, L.archZ)], () => {
       c.node.faceYaw = Math.PI / 2 // facing the way on (east)
-      c.arrived = true
-      // If the bag is still riding the belt the stage stays 'toEnd' (the belt logic finishes it).
-      if (c.stage !== 'toEnd') c.stage = 'inArch'
+      c.arrived = true // update() starts their body scan
     })
+  }
+
+  // Bag and person are done separately; they leave together once both are approved.
+  function tryFinish(c) {
+    if (cur === c && c.stage === 'bagEnd' && c.bs === 'ok') finish(c)
+  }
+  function decideText(c) {
+    const tut = isTutorial()
+    const bagOk = c.bagKind === 'clean'
+    const bodyOk = c.bodyKind === 'clean'
+    if (c.stage === 'xrayDone' && c.bs === 'done') return [4, tut ? (bagOk && bodyOk ? 'Both scans look clean. Approve the bag and the body scan.' : 'Something is wrong. Deny what looks wrong.') : 'Both scans are done. Approve or Deny the bag and the body scan.']
+    if (c.stage === 'xrayDone') return [4, bagOk ? (tut ? 'Their bag looks clean. Press Approve.' : 'Check the X-ray image. Approve or Deny?') : tut ? 'Something is wrong in that bag. Press Deny.' : 'Check the X-ray image. Approve or Deny?']
+    return [6, bodyOk ? (tut ? 'Their scan looks clean. Press Approve.' : 'Check the body scan. Approve or Deny?') : tut ? 'That is NOT a normal skeleton. Press Deny.' : 'Check the body scan. Approve or Deny?']
   }
 
   function bagDecision(passIt) {
@@ -1216,7 +1222,7 @@ export function createSecurity(hall, ctx) {
     } else sfx.approve()
     beltWant = 0.55
     c.stage = 'toEnd'
-    toArch(c)
+    if (c.bs === 'done') setStep(6, decideText(c)[1])
   }
 
   // --- Manual bag search: a declined bag rides to the end of the belt, opens, and you check every item ---
@@ -1359,8 +1365,8 @@ export function createSecurity(hall, ctx) {
         c.bagZ = L.beltZ0 - 0.1
         onMistake('Their bag was clean', 0.4)
         say(c.node, "Told you. It's just my stuff.", 2.5)
-        c.stage = 'atEnd'
-        toArch(c)
+        c.stage = 'bagEnd'
+        tryFinish(c)
       }
     }
   }
@@ -1450,10 +1456,9 @@ export function createSecurity(hall, ctx) {
 
   function startBodyScan() {
     const c = cur
-    c.stage = 'bodyScan'
+    c.bs = 'scan'
     c.bodyT = 0
     sfx.bodyScan()
-    objective('Go to the X-Ray station', 'Scanning... stand still.', 5)
   }
 
   function bodyDecision(passIt) {
@@ -1497,7 +1502,9 @@ export function createSecurity(hall, ctx) {
         p.vy = 0.6 + Math.random() * 1.6
       })
     } else sfx.approve() // an anomaly the scan let through: it will show itself in the waiting area
-    finish(c)
+    c.bs = 'ok'
+    if (c.stage !== 'bagEnd') objective('Go to the X-Ray station', 'Body scan approved. Finish the bag check.', 4)
+    tryFinish(c)
   }
 
   // --- After the screening ---
@@ -1828,7 +1835,8 @@ export function createSecurity(hall, ctx) {
         c.bagZ = L.beltZ0 - 0.1
         beltWant = 0
         sfx.beltStop()
-        c.stage = c.arrived ? 'inArch' : 'atEnd'
+        c.stage = 'bagEnd'
+        tryFinish(c)
       }
       c.bag.position.z = c.bagZ
       c.bag.position.y = c.bagZ < L.beltZ0 ? L.beltY - 0.005 : L.beltY
@@ -1861,13 +1869,11 @@ export function createSecurity(hall, ctx) {
         c.stage = 'xrayDone'
         sfx.beep(c.bagKind === 'clean')
         paintXray('result')
-        const tut = isTutorial()
-        const msg = c.bagKind === 'clean' ? (tut ? 'Their bag looks clean. Press Approve.' : 'Check the X-ray image. Approve or Deny?') : tut ? 'Something is wrong in that bag. Press Deny.' : 'Check the X-ray image. Approve or Deny?'
-        setStep(4, msg)
+        setStep(...decideText(c))
       }
     } else {
       hall.blueLed.color.copy(hall.blueLed.userData.base).multiplyScalar(beltOn > 0.05 ? 2.6 + Math.sin(t * 18) * 1.2 : 2.6 * Math.max(0.3, k))
-      if (c?.step === 4 && c.bagKind === 'anomaly' && paintAcc > 0.5) {
+      if (c?.stage === 'xrayDone' && c.bagKind === 'anomaly' && paintAcc > 0.5) {
         paintAcc = 0
         paintXray('result')
       }
@@ -1889,7 +1895,8 @@ export function createSecurity(hall, ctx) {
     // Body scan.
     const A = hall.arch
     updateFree()
-    const flowScan = c?.stage === 'bodyScan'
+    if (c && c.par && c.arrived && !c.bs) startBodyScan()
+    const flowScan = c?.bs === 'scan'
     if (free.state === 'scan') free.t += dt
     if (flowScan || free.state === 'scan') {
       if (flowScan) c.bodyT += dt
@@ -1916,21 +1923,20 @@ export function createSecurity(hall, ctx) {
       })
       if (u >= 1 && !flowScan) finishFreeScan()
       if (u >= 1 && flowScan) {
-        c.stage = 'bodyDone'
+        c.bs = 'done'
         A.beamM.opacity = 0
         A.beamEdgeM.opacity = 0
         sfx.beep(c.bodyKind === 'clean')
         paintKiosk('result')
         if (c.bodyKind === 'anomaly' || c.bodyKind === 'hollow') sfx.glitch?.(0.5)
-        const tut = isTutorial()
-        const msg = c.bodyKind === 'clean' ? (tut ? 'Their scan looks clean. Press Approve.' : 'Check the body scan. Approve or Deny?') : tut ? 'That is NOT a normal skeleton. Press Deny.' : 'Check the body scan. Approve or Deny?'
-        setStep(6, msg)
+        const [sn, msg] = decideText(c)
+        setStep(c.stage === 'xrayDone' ? 4 : sn, msg)
       }
     } else {
       A.beamM.opacity = 0
       A.beamEdgeM.opacity = 0
       for (const g of A.glowMats) g.color.copy(g.userData.base).multiplyScalar((1.1 + Math.sin(t * 1.6) * 0.15) * Math.max(0.3, k))
-      if (c?.step === 6 && (c.bodyKind === 'anomaly' || c.bodyKind === 'hollow') && paintAcc > 0.12) {
+      if (c?.bs === 'done' && (c.bodyKind === 'anomaly' || c.bodyKind === 'hollow') && paintAcc > 0.12) {
         paintAcc = 0
         paintKiosk('result')
       }
