@@ -140,8 +140,8 @@ export function createLighting(scene, renderer, preset) {
   }
 
   // --- Day/night blend ---
-  let night = 0 // 0 = day, 1 = night
-  let target = 0
+  let night = TIME_OF_DAY.start === 'night' ? 1 : 0 // 0 = day, 1 = night
+  let target = night
   const dir = new Vector3()
   const tmpA = new Vector3()
   const tmpB = new Vector3()
@@ -176,12 +176,14 @@ export function createLighting(scene, renderer, preset) {
   }
 
   apply()
-  bakeEnvironment(0)
+  bakeEnvironment(night)
 
   return {
     sun,
     addLamp,
     isNight: () => target === 1,
+    nightLevel: () => night,
+    sunDirection: () => dir,
     // A world's sky { day, night } (WORLDS): swapped at once, keeping day or night as it is.
     setMoods(sky) {
       if (sky.day === D && sky.night === N) return

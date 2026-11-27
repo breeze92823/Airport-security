@@ -2,7 +2,7 @@
 
 // --- Identity -------------------------------------------------------------
 export const GAME_SLUG = 'bowling-roll' // slug registered on bloxity.io
-export const GAME_TITLE = 'Bowling Roll'
+export const GAME_TITLE = 'Airport Security'
 
 // Forces the Bloxity SDK and avatar CDN to be treated as unavailable (see .env.example).
 export const DEV_MODE = import.meta.env.VITE_DEV_MODE === 'true'
@@ -22,7 +22,7 @@ export const BEACH = {
   fenceHeight: 3, // invisible wall around the sand so nobody walks into the sea
 }
 export const WATER = { level: -0.6, size: 1400, color: '#12a9e6', shallow: '#7ff0ff' }
-export const SPAWN = { x: 0, y: 0.05, z: 8 }
+export const SPAWN = { x: 0, y: 0.05, z: 4 }
 export const SPAWN_FACING = Math.PI // yaw the character faces on spawn (PI = toward -Z)
 
 // --- Player modes (modes.js) -------------------------------------------------
@@ -55,10 +55,11 @@ export const PLAYER_DIMS = { radius: 0.75, height: 1.8 } // capsule the characte
 
 // --- Look ------------------------------------------------------------------
 export const RENDER = { exposure: 1.0 }
-export const FOG = { near: 170, far: 650 }
+export const FOG = { near: 60, far: 330 }
 // The two lighting moods lighting.js blends between (key N toggles).
 export const TIME_OF_DAY = {
   transition: 2.5, // s to blend day <-> night
+  start: 'night', // the lobby is a night scene
   day: {
     zenith: '#1576f0',
     horizon: '#a9e2ff',
@@ -77,19 +78,19 @@ export const TIME_OF_DAY = {
     exposure: 0.95,
   },
   night: {
-    zenith: '#050b22',
-    horizon: '#24345e',
-    sunColor: '#9fb4ff', // the moon
-    sunIntensity: 0.55,
-    sunElevation: 38,
-    sunAzimuth: -60,
-    hemiSky: '#3a4c80',
-    hemiGround: '#1a1a22',
-    hemiIntensity: 0.35,
-    envIntensity: 0.25,
-    lampIntensity: 30,
+    zenith: '#02040d',
+    horizon: '#1a2852',
+    sunColor: '#a9bdff', // the moon
+    sunIntensity: 1.25,
+    sunElevation: 24,
+    sunAzimuth: -38, // low over the quest board / vault side (south-west)
+    hemiSky: '#5a6fa8',
+    hemiGround: '#23252e',
+    hemiIntensity: 1.05,
+    envIntensity: 0.7,
+    lampIntensity: 26,
     stars: 1,
-    exposure: 1.15,
+    exposure: 1.45,
   },
 }
 export const LIGHT = {
@@ -147,7 +148,7 @@ export const TOUCH = {
 // --- Camera (camera.js) -------------------------------------------------------
 export const CAMERA = {
   fov: 70,
-  near: 0.1,
+  near: 0.2, // depth precision scales with near: 0.1 let distant decals/trim shimmer (z-fighting)
   far: 1200,
   startPitch: 0.14, // radians above the horizon (low chase cam)
   minPitch: -0.35,
@@ -270,4 +271,153 @@ export function coerceSetting(key, raw) {
   if (spec.type === 'enum') return spec.values.includes(value) ? value : spec.def
   const n = Number(value)
   return clamp(Number.isFinite(n) ? n : Number(spec.def), spec.min, spec.max)
+}
+
+// --- Lobby (src/lobby/, src/game/, src/hud/) ----------------------------------------
+// The airport curbside lobby at night. Metres, +X east, +Z south; the terminal is
+// north (-Z) of the spawn. Every price is in cash (the game's only currency):
+// nothing is ever sold for premium currency.
+export const AIRPORT_NAME = ['GREYWATER', 'AIRPORT']
+export const LOBBY = {
+  plaza: { minX: -46, maxX: 46, minZ: -33, maxZ: 46 }, // asphalt inside the perimeter wall
+  wall: { height: 1.7, pillarEvery: 9, fenceHeight: 1.6 },
+  terminal: { z: -33, width: 22, height: 12, depth: 13 }, // front face at z
+  // Shift zones in a row in front of the terminal; stepping in starts a countdown.
+  zones: [
+    { id: 'solo', label: 'SOLO', x: -16.5, z: -23, max: 1, countdown: 6 },
+    { id: 'duo', label: 'DUO', x: -5.5, z: -23, max: 2, countdown: 10 },
+    { id: 'squad', label: 'SQUAD', x: 5.5, z: -23, max: 4, countdown: 12 },
+    { id: 'hard', label: 'HARD MODE', x: 16.5, z: -23, max: 4, countdown: 12, unlockShift: 6 },
+  ],
+  zoneSize: { w: 8, d: 6.5, h: 3.2 },
+  classZone: { x: -31.5, z: -4, w: 6, d: 6 }, // in front of the shuttle bus: opens the class picker
+  stall: { x: 31, z: -10 }, // the Gear Depot
+  vault: { x: -22, z: 40.5 },
+  questBoard: { x: -43.2, z: 20 },
+  bus: { x: -40, z: -4 },
+  interactRadius: 3.4,
+}
+
+export const CLASSES = [
+  { id: 'rookie', name: 'Rookie Officer', price: 0, perk: 'Standard issue. Sharp eyes, steady nerves.', colors: { shirt: '#3b5f9e', pants: '#1f2a44', skin: '#f1c27d', hair: '#3a2518' } },
+  { id: 'radar', name: 'Radar Operator', price: 1200, perk: 'Hears anomalies coming: +15% detection range.', colors: { shirt: '#24314f', vest: '#ff7a1a', pants: '#2a3350', skin: '#e0ac69', hair: '#5a3a1e' }, gear: 'headset' },
+  { id: 'grounds', name: 'Groundskeeper', price: 1500, perk: 'Knows every shortcut: +10% walk speed on shift.', colors: { shirt: '#3f7a3a', pants: '#2f5a2c', skin: '#8d5524', hair: '#1b1b1b' }, gear: 'blower' },
+  { id: 'watchman', name: 'Night Watchman', price: 1800, perk: 'Lantern never runs dry on night shifts.', colors: { shirt: '#2b2f3a', coat: '#1d2230', pants: '#1a1d26', skin: '#f5d0a9', hair: '#9a9a9a' }, gear: 'lantern' },
+  { id: 'k9', name: 'K-9 Handler', price: 2500, perk: 'Comes with Biscuit, who sniffs out one anomaly per shift.', colors: { shirt: '#1e2b45', vest: '#11182a', pants: '#1a2236', skin: '#c68642', hair: '#2b1a10' }, gear: 'dog' },
+  { id: 'inspector', name: 'Customs Inspector', price: 3000, perk: 'Inspects bags 25% faster.', colors: { shirt: '#e8e2d0', coat: '#b39a6b', pants: '#4a3d2a', skin: '#ffdbac', hair: '#7a4a24' }, gear: 'magnifier' },
+  { id: 'analyst', name: 'Paranormal Analyst', price: 4000, perk: 'Field meter flags anomalies through walls.', colors: { shirt: '#e9eef5', pants: '#cfd8e3', skin: '#f1c27d', hair: '#d8d8d8' }, gear: 'pack' },
+  { id: 'marshal', name: 'Air Marshal', price: 9999, perk: 'A free taser every shift + the Anomaly Scanner. Keep it forever.', colors: { shirt: '#f5f5f5', coat: '#14161c', pants: '#14161c', skin: '#e0ac69', hair: '#1b1b1b' }, gear: 'shades', pass: true },
+]
+// Where each class statue stands (x, z, yaw). The rookie is free and has none.
+export const STATUES = [
+  { id: 'radar', x: -11, z: -30.6, yaw: 0 },
+  { id: 'watchman', x: 0, z: -30.6, yaw: 0 },
+  { id: 'analyst', x: 11, z: -30.6, yaw: 0 },
+  { id: 'k9', x: -33.5, z: -13.5, yaw: Math.PI / 2 },
+  { id: 'inspector', x: -33.5, z: 5.5, yaw: Math.PI / 2 },
+  { id: 'grounds', x: -33, z: 40.6, yaw: Math.PI + 0.25 },
+  { id: 'marshal', x: -11, z: 40.6, yaw: Math.PI - 0.25 },
+]
+
+export const RARITIES = [
+  { name: 'Common', color: '#b8c4d6' },
+  { name: 'Uncommon', color: '#5ee07a' },
+  { name: 'Rare', color: '#3fa9ff' },
+  { name: 'Epic', color: '#b46bff' },
+  { name: 'Legendary', color: '#ffc23d' },
+]
+export const GEAR = [
+  { id: 'flashlight', name: 'Pocket Flashlight', rarity: 0, icon: 'flashlight' },
+  { id: 'whistle', name: 'Brass Whistle', rarity: 0, icon: 'whistle' },
+  { id: 'baton', name: 'Rubber Baton', rarity: 0, icon: 'baton' },
+  { id: 'tacflash', name: 'Tactical Flashlight', rarity: 1, icon: 'flashlight' },
+  { id: 'wand', name: 'Detector Wand', rarity: 1, icon: 'wand' },
+  { id: 'radio', name: 'Crew Radio', rarity: 1, icon: 'radio' },
+  { id: 'stun', name: 'Stun Baton', rarity: 2, icon: 'baton' },
+  { id: 'uv', name: 'UV Scanner', rarity: 2, icon: 'scanner' },
+  { id: 'bodycam', name: 'Bodycam', rarity: 2, icon: 'camera' },
+  { id: 'thermal', name: 'Thermal Goggles', rarity: 3, icon: 'goggles' },
+  { id: 'taser', name: 'Volt Taser', rarity: 3, icon: 'blaster' },
+  { id: 'pulse', name: 'Pulse Blaster', rarity: 3, icon: 'blaster' },
+  { id: 'anomaly', name: 'Anomaly Scanner', rarity: 4, icon: 'scanner' },
+  { id: 'arclance', name: 'Arc Lance', rarity: 4, icon: 'lance' },
+]
+export const CRATES = [
+  { id: 'carryon', name: 'Carry-On Crate', price: 350, color: '#4f6d9a', odds: [60, 28, 10, 2, 0] },
+  { id: 'firstclass', name: 'First Class Crate', price: 1200, color: '#f2b230', odds: [0, 40, 35, 20, 5] },
+]
+export const DUPLICATE_REFUND = [40, 80, 160, 320, 600] // cash for a gear duplicate, by rarity
+
+export const SHOP = [
+  { id: 'marshal', kind: 'class', name: 'Air Marshal Pass', price: 9999, desc: 'A free taser every shift + the Anomaly Scanner. Keep it forever.', badge: 'BEST' },
+  { id: 'nightvision', kind: 'perk', name: 'Night Vision', price: 2500, desc: 'See clearly in blacked-out terminals.' },
+  { id: 'luckybadge', kind: 'perk', name: 'Lucky Badge', price: 3000, desc: '+25% cash from the Payroll Vault, forever.' },
+  { id: 'doublepay', kind: 'boost', name: 'Double Pay (30 min)', price: 900, desc: 'Every cash reward is doubled for 30 minutes.', minutes: 30 },
+  { id: 'carryon', kind: 'crate', name: 'Carry-On Crate', price: 350, desc: 'Common to Epic gear.' },
+  { id: 'firstclass', kind: 'crate', name: 'First Class Crate', price: 1200, desc: 'Uncommon to Legendary gear.' },
+]
+
+export const ECONOMY = {
+  startCash: 300,
+  vaultPay: 150, // cash per Payroll Vault collect
+  vaultCooldown: 600, // s between collects
+  luckyBadgeBonus: 0.25,
+}
+// Playtime gifts (Rewards window): claimable once the session has lasted `at` seconds.
+export const PLAYTIME_REWARDS = [
+  { at: 60, cash: 100 },
+  { at: 180, cash: 200 },
+  { at: 360, crate: 'carryon' },
+  { at: 600, cash: 400 },
+  { at: 900, gear: 'tacflash' },
+  { at: 1500, cash: 750 },
+  { at: 2400, crate: 'firstclass' },
+]
+// Daily quests: three picked per local day (seeded by the date), reset at midnight.
+export const QUEST_POOL = [
+  { id: 'walk', text: 'Patrol the lobby', target: 600, unit: 'm', cash: 250 },
+  { id: 'jump', text: 'Jump 30 times', target: 30, cash: 150 },
+  { id: 'zone', text: 'Step into a shift zone', target: 1, cash: 150 },
+  { id: 'crate', text: 'Open a crate', target: 1, cash: 300 },
+  { id: 'vault', text: 'Collect from the Payroll Vault', target: 2, cash: 250 },
+  { id: 'statues', text: 'Inspect 3 class statues', target: 3, cash: 200 },
+  { id: 'sprint', text: 'Sprint 300 m', target: 300, unit: 'm', cash: 200 },
+  { id: 'playtime', text: 'Stay on duty 10 minutes', target: 600, unit: 's', cash: 300 },
+]
+export const SAVE_KEY = 'airport-security-lobby-v1'
+
+// --- Shift: the check-in counter room (src/shift/) ------------------------------
+// The room is built far from the lobby (origin at SHIFT.origin) in its own Scene
+// and shares the physics world. Room-local metres: +X right (facing the
+// windows), -Z toward the passenger hall, +Y up. Every reward is cash.
+export const SHIFT = {
+  origin: { x: 3000, y: 0, z: 0 },
+  room: { minX: -9, maxX: 9, minZ: -7, maxZ: 7, height: 4.2 },
+  hall: { minZ: -21, height: 4.6 }, // the passenger hall beyond the front wall (same width)
+  spawn: { x: 0, z: 2.6, facing: Math.PI }, // facing the windows
+  stations: [-4.2, 4.2], // x of each check-in window
+  speedScale: 0.62, // indoor walk/sprint speed vs the lobby
+  exposure: 1.0,
+  reach: 3.3, // m from the player to an interactable
+  // Passengers per shift: base + per shift number, capped.
+  passengers: (n) => Math.min(9, 1 + n),
+  anomalyChance: (n) => Math.min(0.5, 0.22 + n * 0.04),
+  pay: { checkIn: 14, catch: 30, lockdown: 18, wrongTase: -20, missed: -15, completeBonus: (n) => 40 + n * 15 },
+  stress: { perSecond: 0.11, scare: 14, flicker: 4, wrongTase: 18, missedAnomaly: 35, soda: -28, caught: -6, crash: 100 },
+  taser: { range: 14, cooldown: 5 },
+  // X-ray hall (behind the staff door): what a normal passenger's bag / body scan
+  // hides, by shift number, and what each call pays (cash only).
+  security: {
+    contraband: (n) => (n <= 1 ? 0 : Math.min(0.3, 0.1 + n * 0.04)),
+    concealed: (n) => (n <= 2 ? 0 : Math.min(0.15, 0.04 + n * 0.02)),
+    pay: { clear: 8, contraband: 16, mistake: -12 },
+  },
+  sodaPrice: 0, // the staff cooler is free (one can at a time)
+  ranks: [
+    { at: 0, name: 'Trainee' },
+    { at: 3, name: 'Officer' },
+    { at: 6, name: 'Senior Officer' },
+    { at: 10, name: 'Chief of Security' },
+  ],
+  startHour: 23, // the wall clock starts at 23:00 and runs 1 game minute per 2 s
 }
