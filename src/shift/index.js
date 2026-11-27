@@ -7,6 +7,8 @@
 import {
   Color,
   DirectionalLight,
+  Frustum,
+  Matrix4,
   Group,
   HemisphereLight,
   Mesh,
@@ -22,6 +24,7 @@ import {
   CanvasTexture,
   SRGBColorSpace,
   Vector2,
+  Sphere,
   Vector3,
   WebGLRenderTarget,
 } from 'three'
@@ -50,6 +53,7 @@ import { createTutorial } from './tutorial.js'
 import { createFear } from './fear.js'
 import { createScreening } from './screening.js'
 import { createCameras } from './cameras.js'
+import { createLightPool } from './lightpool.js'
 import { createCoworkers } from './coworkers.js'
 import { createLockdown } from './lockdown.js'
 import { createGhosts } from './ghosts.js'
@@ -114,6 +118,9 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
   sun.shadow.bias = -0.0005
   sun.shadow.normalBias = 0.02
   scene.add(sun, sun.target)
+  // The ~30 lights this scene (and its subsystems) drive are virtual: only the few nearest the
+  // camera are real each frame (lightpool.js). Registered on enter(), after everything is built.
+  const lightPool = createLightPool(scene, preset.lights ?? 6)
 
   const room = buildRoom(root, { preset })
   const stations = SHIFT.stations.map((_, i) => createStation(root, i, { M: room.materials, deskY: room.deskY, ledgeY: room.ledgeY, airport }))
@@ -540,6 +547,8 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     buyPerk: (id) => S.buyShopItem(id).result,
     entranceOpen: () => room.entrance.open,
     liveScreen: !!preset.shadows,
+    wallVisible: () => inView(wallScreenAt, 2.2),
+    renderFrom: (pos, fn) => lightPool.renderFrom(pos, fn),
     lockdown: () => (lockdown.active ? lockdown.panel : null),
     powered: () => lockdown.powered,
   })
@@ -1685,21 +1694,47 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     cam.position.copy(station.lensWorld())
     cam.lookAt(station.faceWorld())
   }
-  let feedAcc = 0
+  // Is a world-space sphere inside the player's view? Monitors nobody can see are not redrawn.
+  const viewFrustum = new Frustum()
+  const viewMatrix = new Matrix4()
+  const seenTmp = new Vector3()
+  let viewFrame = -1
+  let frame = 0
+  function inView(point, r) {
+    if (viewFrame !== frame) {
+      viewFrame = frame
+      camera.updateMatrixWorld()
+      viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse.copy(camera.matrixWorld).invert())
+      viewFrustum.setFromProjectionMatrix(viewMatrix)
+    }
+    return viewFrustum.intersectsSphere(sphereTmp.set(point.x, point.y, point.z), r) || camera.position.distanceToSquared(point) < 1
+  }
+  const sphereTmp = new Sphere()
+  const wallScreenAt = new Vector3(O.x - 5.6, O.y + 1.9, O.z + SHIFT.room.maxZ - 0.95)
+  // Desk monitors: a live feed is a second pass over the scene, so each window redraws it at the
+  // preset's feedHz (not every few frames), and only while its monitor is on screen.
+  const feedEvery = 1 / (preset.feedHz ?? 12)
+  const feedNext = SHIFT.stations.map(() => 0)
   function renderFeed(force = false, only = null) {
-    feedAcc += 1
+    frame++
     for (const c of slots) {
       const s = c?.station
       if (!s || (only && s !== only) || s.feedMode !== 'live' || s.photoShowing()) continue
-      if (!force && (feedAcc + s.index) % 3 !== 0) continue // every third frame, the windows on different ones
+      if (!force) {
+        if (time < feedNext[s.index]) continue
+        if (!inView(toWorld(s.anchors.monitor, seenTmp), 0.7)) continue
+        feedNext[s.index] = time + feedEvery
+      }
       aimCam(feedCam, s)
       const au = renderer.shadowMap.autoUpdate
       renderer.shadowMap.autoUpdate = false
       const vm = viewmodel.root.visible
       viewmodel.root.visible = false
-      renderer.setRenderTarget(feedRTs[s.index])
-      renderer.render(scene, feedCam)
-      renderer.setRenderTarget(null)
+      lightPool.renderFrom(feedCam.position, () => {
+        renderer.setRenderTarget(feedRTs[s.index])
+        renderer.render(scene, feedCam)
+        renderer.setRenderTarget(null)
+      })
       viewmodel.root.visible = vm
       renderer.shadowMap.autoUpdate = au
     }
@@ -1728,9 +1763,11 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
       renderer.shadowMap.autoUpdate = false
       const vm = viewmodel.root.visible
       viewmodel.root.visible = false
-      renderer.setRenderTarget(photoRT)
-      renderer.render(scene, photoCam)
-      renderer.setRenderTarget(null)
+      lightPool.renderFrom(photoCam.position, () => {
+        renderer.setRenderTarget(photoRT)
+        renderer.render(scene, photoCam)
+        renderer.setRenderTarget(null)
+      })
       viewmodel.root.visible = vm
       renderer.shadowMap.autoUpdate = au
       flashLight.intensity = 22 // ...then the visible pop in the room
@@ -2209,6 +2246,8 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     st.run = en?.run ?? 1
     if (en?.carry) st.stress = Math.max(st.stress, Math.min(90, en.carry))
     active = true
+    lightPool.register()
+    lightPool.reset()
     camera.far = 260 // indoors: a tighter far plane keeps the depth buffer precise (no z-fighting)
     camera.updateProjectionMatrix()
     time = 0
@@ -2312,6 +2351,11 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
   // --- Per frame ---
   const proj = new Vector3()
   function update(dt) {
+    updateFrame(dt)
+    // After every system has set its lights: hand the strongest ones near the camera to the real pool.
+    if (active && st) lightPool.update(dt, camera)
+  }
+  function updateFrame(dt) {
     if (!active || !st) return
     time += dt
     elapsed += dt
