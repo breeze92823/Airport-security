@@ -30,6 +30,11 @@ let rush = 0 // eased 0..1 sprint factor
 let clearance = 1 // 0..1 of the boom the walls allow, eased back out
 
 export const getYaw = () => state.yaw
+// Points the view (yaw, pitch in radians; + pitch looks down). Used by scripted moments and dev tools.
+export function setLook(yaw, pitch) {
+  state.yaw = yaw
+  state.pitch = pitch
+}
 export const getPitch = () => state.pitch
 
 // Snaps the orbit to sit directly behind the player.

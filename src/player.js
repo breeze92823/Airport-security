@@ -26,6 +26,10 @@ let collider = null
 let controller = null
 let sinceGrounded = 0
 let jumpQueued = 0 // s left on a buffered jump
+let speedScale = 1 // indoor rooms walk slower than the lobby
+export function setSpeedScale(k) {
+  speedScale = k
+}
 
 export function createPlayerBody() {
   const r = PLAYER_DIMS.radius
@@ -100,7 +104,7 @@ function step(dt) {
   const scale = len > 1 ? 1 / len : 1
   const wishX = (fwdX * mv.z + rightX * mv.x) * scale
   const wishZ = (fwdZ * mv.z + rightZ * mv.x) * scale
-  const speed = inputState.sprint ? PHYSICS.sprintSpeed : PHYSICS.walkSpeed
+  const speed = (inputState.sprint ? PHYSICS.sprintSpeed : PHYSICS.walkSpeed) * speedScale
 
   const rate = !player.grounded ? PHYSICS.airAccel : len > 0.01 ? PHYSICS.accel : PHYSICS.decel
   approach2D(player.velocity, wishX * speed, wishZ * speed, rate * dt)

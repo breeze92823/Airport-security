@@ -1,0 +1,913 @@
+/* Counter-room HUD (shift/hud.js). Fredoka, navy panels, white cards. */
+.sh {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  pointer-events: none;
+  font-family: 'Fredoka', system-ui, sans-serif;
+  color: #fff;
+  display: none;
+  --pad: clamp(8px, 2vmin, 20px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --navy: #13235e;
+  --navy2: #0b1640;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sh.on {
+  display: block;
+}
+.sh * {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh button {
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  pointer-events: auto;
+}
+
+/* --- Stress vignette, flashes, blackout --- */
+.sh-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(120, 0, 0, 0.85) 100%);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.sh-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+}
+.sh-flash.white {
+  animation: sh-flash 0.45s ease-out;
+}
+.sh-flash.red {
+  background: #c00010;
+  animation: sh-flash 0.8s ease-out;
+}
+@keyframes sh-flash {
+  from {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.sh-black {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.sh-black.on {
+  opacity: 0.94;
+}
+.sh.shake {
+  animation: sh-shake 0.5s linear;
+}
+@keyframes sh-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translate(-8px, 4px);
+  }
+  40% {
+    transform: translate(7px, -5px);
+  }
+  60% {
+    transform: translate(-5px, -3px);
+  }
+  80% {
+    transform: translate(4px, 5px);
+  }
+}
+
+/* --- Crosshair --- */
+.sh-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s, background 0.12s;
+}
+.sh-dot.hot {
+  transform: scale(1.7);
+  background: #ffe066;
+}
+
+/* --- Shift banner --- */
+.sh-banner {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 12px);
+  transform: translateX(-50%);
+  width: min(46vw, 520px);
+  min-width: 200px;
+  padding: 6px 0 8px;
+  text-align: center;
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.92) 18%, rgba(0, 0, 0, 0.92) 82%, transparent);
+  font-size: clamp(22px, 4.4vmin, 40px);
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 0 #000;
+}
+.sh-banner small {
+  display: block;
+  font-size: 0.38em;
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.75;
+  letter-spacing: 0.12em;
+}
+
+/* --- Objective card --- */
+.sh-obj {
+  position: absolute;
+  right: calc(var(--safe-r) + var(--pad));
+  top: calc(var(--safe-t) + var(--pad) + 52px);
+  width: clamp(250px, 30vw, 430px);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  transform: translateX(0);
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.sh-obj.pop {
+  animation: sh-pop 0.45s ease-out;
+}
+@keyframes sh-pop {
+  0% {
+    transform: translateX(14px) scale(0.97);
+  }
+  60% {
+    transform: translateX(-4px) scale(1.01);
+  }
+}
+.sh-obj-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: repeating-linear-gradient(-55deg, #13235e 0 14px, #172a6e 14px 28px);
+  border: 3px solid #0b1640;
+  border-bottom: none;
+  font-size: clamp(18px, 2.6vmin, 30px);
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.03em;
+}
+.sh-obj-head svg {
+  width: 1.2em;
+  height: 1.2em;
+  fill: #fff;
+}
+.sh-obj-body {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  background: linear-gradient(#f4f6fb, #e6eaf3);
+  border: 3px solid #0b1640;
+  border-top: none;
+  color: #0d1430;
+}
+.sh-obj-pic {
+  flex: 0 0 auto;
+  width: clamp(64px, 8.5vw, 116px);
+  aspect-ratio: 0.85;
+  border-radius: 6px;
+  border: 3px solid #13235e;
+  background: linear-gradient(#bfe0ff, #8fbaf0);
+  overflow: hidden;
+}
+.sh-obj-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+  transform: scale(1.5);
+  transform-origin: 50% 10%;
+}
+.sh-obj-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sh-obj-text h3 {
+  margin: 0 0 4px;
+  font-size: clamp(16px, 2.2vmin, 26px);
+  font-weight: 700;
+  font-style: italic;
+}
+.sh-obj-text p {
+  margin: 0;
+  font-size: clamp(12px, 1.7vmin, 19px);
+  color: #3b4566;
+  font-style: italic;
+  line-height: 1.25;
+}
+.sh-obj-text p.warn {
+  color: #c4121f;
+  font-weight: 600;
+}
+.sh-step {
+  align-self: flex-end;
+  margin-top: auto;
+  padding: 3px 14px;
+  border: 3px solid #13235e;
+  border-radius: 6px;
+  background: #fff;
+  font-weight: 700;
+  font-style: italic;
+  font-size: clamp(14px, 2vmin, 24px);
+}
+
+/* --- Player card --- */
+.sh-card {
+  position: absolute;
+  left: calc(var(--safe-l) + var(--pad));
+  bottom: calc(var(--safe-b) + var(--pad));
+  width: clamp(240px, 24vw, 380px);
+  height: clamp(86px, 10vw, 130px);
+}
+.sh-card-pic {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: clamp(76px, 8.6vw, 118px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(#5a5f6c, #262a33);
+  border: 5px solid #1c1f27;
+  box-shadow: 0 0 0 3px #8a8f99, 0 6px 14px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  z-index: 2;
+}
+.sh-card-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 6%;
+  transform: scale(1.9);
+  transform-origin: 50% 8%;
+}
+.sh-card-rank {
+  position: absolute;
+  left: 30%;
+  top: 0;
+  font-size: clamp(16px, 2.2vmin, 26px);
+  font-weight: 700;
+  font-style: italic;
+  text-shadow: 0 2px 0 #000, 0 0 6px #000;
+}
+.sh-card-cash {
+  position: absolute;
+  right: 4%;
+  top: 0;
+  font-size: clamp(16px, 2.2vmin, 26px);
+  font-weight: 700;
+  font-style: italic;
+  color: #5dff6e;
+  text-shadow: 0 2px 0 #0a3010, 0 0 6px #000;
+}
+.sh-card-cash.bump {
+  animation: sh-bump 0.4s ease-out;
+}
+@keyframes sh-bump {
+  40% {
+    transform: scale(1.25);
+  }
+}
+.sh-meter {
+  position: absolute;
+  left: 22%;
+  right: 0;
+  top: 32%;
+  height: 34%;
+  border-radius: 10px;
+  background: #1a1d24;
+  border: 4px solid #e9ecf2;
+  box-shadow: 0 0 0 3px #1a1d24, 0 6px 14px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.sh-meter i {
+  position: absolute;
+  left: 7%;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: linear-gradient(90deg, #30e04a, #b8f03a 50%, #ffe14a 75%, #ff3b2f);
+  background-size: var(--fill-w, 100%) 100%;
+}
+.sh-meter b {
+  position: absolute;
+  right: 8%;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: clamp(16px, 2.3vmin, 28px);
+  font-style: italic;
+  text-shadow: 0 2px 0 #000;
+}
+.sh-meter.hot {
+  animation: sh-pulse 0.8s ease-in-out infinite;
+}
+@keyframes sh-pulse {
+  50% {
+    box-shadow: 0 0 0 3px #1a1d24, 0 0 18px 4px rgba(255, 40, 40, 0.8);
+  }
+}
+.sh-card-label {
+  position: absolute;
+  left: 30%;
+  bottom: 0;
+  font-size: clamp(13px, 1.8vmin, 21px);
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 0 #000, 0 0 6px #000;
+}
+
+/* --- Dialogue box --- */
+.sh-talk {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + clamp(78px, 11vh, 110px));
+  transform: translate(-50%, 20px);
+  width: min(44vw, 780px);
+  min-width: 300px;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+}
+.sh-talk.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.sh-talk-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 14px;
+  padding: 6px 18px;
+  background: #13235e;
+  border: 3px solid #0b1640;
+  border-bottom: none;
+  font-size: clamp(16px, 2.4vmin, 28px);
+  font-weight: 700;
+  font-style: italic;
+  z-index: 1;
+}
+.sh-talk-tag svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: #fff;
+}
+.sh-talk-box {
+  position: relative;
+  min-height: clamp(74px, 12vh, 140px);
+  padding: 18px 26px;
+  background: linear-gradient(#f5f6f9, #e3e6ec);
+  border: 3px solid #c9ced8;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  color: #0d1430;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: clamp(16px, 2.6vmin, 32px);
+  font-weight: 600;
+  font-style: italic;
+}
+.sh-talk-box::before {
+  content: '';
+  position: absolute;
+  right: 18px;
+  top: 10px;
+  width: 140px;
+  height: 14px;
+  background: repeating-linear-gradient(90deg, #13235e 0 40px, transparent 40px 50px);
+}
+.sh-talk-box::after {
+  content: '';
+  position: absolute;
+  right: 22px;
+  bottom: 12px;
+  width: 52px;
+  height: 52px;
+  opacity: 0.12;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E");
+}
+.sh-talk.glitch .sh-talk-box {
+  color: #7a0010;
+  animation: sh-jitter 0.18s steps(2) infinite;
+}
+@keyframes sh-jitter {
+  50% {
+    transform: translate(2px, -1px);
+  }
+}
+
+/* --- Hotbar --- */
+.sh-bar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 8px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+}
+.sh-slot {
+  position: relative;
+  width: clamp(56px, 7vmin, 78px);
+  height: clamp(56px, 7vmin, 78px);
+  border-radius: 8px;
+  border: 3px solid rgba(255, 255, 255, 0.15);
+  background: rgba(18, 40, 60, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  padding: 6px;
+}
+.sh-slot.on {
+  border-color: #fff;
+  background: rgba(30, 70, 110, 0.9);
+}
+.sh-slot.empty {
+  opacity: 0.35;
+}
+.sh-slot span {
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.sh-slot svg {
+  width: 100%;
+  height: 100%;
+}
+.sh-slot .cd {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 0;
+  background: rgba(255, 180, 60, 0.4);
+}
+
+/* --- Interact prompt (follows the target on screen) --- */
+.sh-prompt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #fff;
+  font-size: clamp(18px, 3vmin, 34px);
+  font-weight: 700;
+  font-style: italic;
+  text-shadow: 0 2px 0 #000, 0 0 8px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+  transform: translate(-20px, -50%);
+}
+.sh-prompt.on {
+  display: flex;
+}
+.sh-prompt kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  background: rgba(30, 32, 40, 0.85);
+  border: 2px solid #fff;
+  font-family: inherit;
+  font-size: 0.6em;
+  font-style: normal;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.35);
+}
+.touch-ui .sh-prompt kbd {
+  width: 2.2em;
+  height: 2.2em;
+}
+.touch-ui .sh-prompt kbd::before {
+  content: 'TAP';
+  font-size: 0.75em;
+}
+.touch-ui .sh-prompt kbd b {
+  display: none;
+}
+
+/* --- Toasts --- */
+.sh-toasts {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 74px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.sh-toast {
+  padding: 8px 18px;
+  border-radius: 10px;
+  background: rgba(10, 16, 40, 0.88);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  font-size: clamp(14px, 2.2vmin, 22px);
+  font-weight: 600;
+  animation: sh-toast 3s ease forwards;
+  white-space: nowrap;
+}
+.sh-toast.good {
+  border-color: #4dff7a;
+  color: #d8ffe2;
+}
+.sh-toast.bad {
+  border-color: #ff4d4d;
+  color: #ffe0e0;
+}
+.sh-toast.gold {
+  border-color: #ffd21f;
+  color: #fff3c4;
+}
+@keyframes sh-toast {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  8%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* --- Touch USE button --- */
+.sh-use {
+  position: absolute;
+  right: calc(var(--safe-r) + 18px);
+  bottom: calc(var(--safe-b) + 210px);
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: rgba(255, 200, 40, 0.85);
+  color: #1a1200;
+  font-size: 18px;
+  font-weight: 700;
+  display: none;
+  touch-action: none;
+}
+.touch-ui .sh-use.on {
+  display: block;
+}
+
+/* --- View Screen (ID + terminal) and summary windows --- */
+.sh-veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 6, 18, 0.72);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--safe-t) + 10px) calc(var(--safe-r) + 10px) calc(var(--safe-b) + 10px) calc(var(--safe-l) + 10px);
+  pointer-events: auto;
+}
+.sh-veil.on {
+  display: flex;
+}
+.sh-win {
+  position: relative;
+  width: min(96vw, 980px);
+  max-height: 96%;
+  overflow: auto;
+  border-radius: 14px;
+  background: #0b1a3e;
+  border: 4px solid #13235e;
+  box-shadow: 0 0 0 3px #0b1640, 0 20px 60px rgba(0, 0, 0, 0.6);
+  padding: clamp(10px, 2vmin, 20px);
+  animation: sh-in 0.25s ease-out;
+}
+@keyframes sh-in {
+  from {
+    transform: scale(0.94);
+    opacity: 0;
+  }
+}
+.sh-win h2 {
+  margin: 0 0 10px;
+  font-size: clamp(18px, 3vmin, 30px);
+  font-style: italic;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sh-win h2 small {
+  font-size: 0.55em;
+  font-style: normal;
+  opacity: 0.7;
+  font-weight: 500;
+}
+.sh-x {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: none;
+  background: #e23b3b;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  box-shadow: 0 3px 0 #8a1a1a;
+}
+.sh-view {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: clamp(10px, 2vmin, 18px);
+}
+@media (max-aspect-ratio: 1/1) {
+  .sh-view {
+    grid-template-columns: 1fr;
+  }
+}
+.sh-view img {
+  width: 100%;
+  display: block;
+  border-radius: 10px;
+}
+.sh-pane {
+  background: #102457;
+  border-radius: 10px;
+  padding: 10px;
+}
+.sh-pane h4 {
+  margin: 0 0 6px;
+  font-size: clamp(12px, 1.8vmin, 16px);
+  letter-spacing: 0.1em;
+  color: #8fa6e6;
+}
+.sh-rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  font-size: clamp(13px, 2vmin, 19px);
+}
+.sh-rows dt {
+  color: #8fa6e6;
+}
+.sh-rows dd {
+  margin: 0;
+  font-weight: 600;
+}
+.sh-photos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+.sh-photos figure {
+  margin: 0;
+}
+.sh-photos figcaption {
+  font-size: 12px;
+  color: #8fa6e6;
+  margin-top: 3px;
+  letter-spacing: 0.08em;
+}
+.sh-photos .ph {
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  background: #050812;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffb13d;
+  font-size: 13px;
+  overflow: hidden;
+}
+.sh-photos .ph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+}
+.sh-tip {
+  margin: 10px 0 0;
+  font-size: clamp(12px, 1.8vmin, 16px);
+  opacity: 0.8;
+  font-style: italic;
+}
+.sh-btn {
+  min-height: 48px;
+  padding: 10px 26px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(#3fd6ff, #1e9ad6);
+  color: #04203a;
+  font-size: clamp(16px, 2.4vmin, 22px);
+  font-weight: 700;
+  box-shadow: 0 4px 0 #0f5f8a;
+}
+.sh-btn.green {
+  background: linear-gradient(#6dff8e, #2fc95b);
+  color: #053015;
+  box-shadow: 0 4px 0 #1b7a36;
+}
+.sh-sum {
+  text-align: center;
+  max-width: 560px;
+}
+.sh-sum h1 {
+  margin: 4px 0 2px;
+  font-size: clamp(30px, 7vmin, 60px);
+  font-style: italic;
+  text-shadow: 0 4px 0 #050a20;
+}
+.sh-sum h1.bad {
+  color: #ff5a4d;
+}
+.sh-sum .sub {
+  margin: 0 0 14px;
+  opacity: 0.8;
+}
+.sh-sum ul {
+  list-style: none;
+  margin: 0 auto 16px;
+  padding: 0;
+  max-width: 380px;
+  text-align: left;
+}
+.sh-sum li {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: clamp(15px, 2.3vmin, 20px);
+}
+.sh-sum li b.pos {
+  color: #5dff6e;
+}
+.sh-sum li b.neg {
+  color: #ff6a5a;
+}
+
+/* --- Touch layouts: the joystick owns the bottom-left corner, the action
+   buttons the bottom-right; the player card becomes a slim bar under the banner. --- */
+.touch-ui .sh-card {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: auto;
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 62px);
+  width: clamp(200px, 36vw, 320px);
+  height: 58px;
+}
+.touch-ui .sh-card-pic {
+  display: none;
+}
+.touch-ui .sh-meter {
+  left: 0;
+  top: 40%;
+  height: 52%;
+}
+.touch-ui .sh-card-rank {
+  left: 4px;
+  font-size: 15px;
+}
+.touch-ui .sh-card-cash {
+  font-size: 15px;
+}
+.touch-ui .sh-card-label {
+  display: none;
+}
+.touch-ui .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 128px);
+}
+.touch-ui .sh-obj {
+  width: clamp(200px, 32vw, 340px);
+}
+.touch-ui .sh-talk {
+  bottom: calc(var(--safe-b) + 92px);
+  width: min(50vw, 620px);
+  min-width: 260px;
+}
+@media (max-width: 640px) {
+  .touch-ui .sh-bar {
+    bottom: calc(var(--safe-b) + 150px);
+  }
+  .sh-obj {
+    width: min(58vw, 300px);
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 128px);
+  }
+  .sh-obj-pic {
+    display: none;
+  }
+  .sh-talk {
+    width: 92vw;
+    min-width: 0;
+  }
+  .touch-ui .sh-talk {
+    width: 92vw;
+    bottom: calc(var(--safe-b) + 230px);
+  }
+  .touch-ui .sh-obj {
+    width: 58vw;
+  }
+  .sh-banner {
+    font-size: 20px;
+    width: 60vw;
+  }
+}
+@media (max-height: 460px) {
+  .sh-obj {
+    top: calc(var(--safe-t) + 8px);
+  }
+  .sh-obj-body {
+    padding: 6px;
+  }
+  .sh-obj-pic {
+    display: none;
+  }
+  .sh-talk-box::before,
+  .sh-talk-box::after {
+    display: none;
+  }
+  .sh-talk-box {
+    min-height: 52px;
+    padding: 8px 16px;
+    font-size: 16px;
+  }
+  .touch-ui .sh-talk {
+    bottom: calc(var(--safe-b) + 6px);
+    width: 46vw;
+  }
+  /* Phone landscape: slim banner + stress bar at the top, items above RUN. */
+  .sh-banner {
+    padding: 2px 0 3px;
+    font-size: 17px;
+    width: 34vw;
+  }
+  .touch-ui .sh-card {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 30px);
+    width: 30vw;
+    min-width: 170px;
+    height: 40px;
+  }
+  .touch-ui .sh-card-rank,
+  .touch-ui .sh-card-cash {
+    font-size: 12px;
+  }
+  .touch-ui .sh-meter {
+    top: 44%;
+    height: 56%;
+    border-width: 3px;
+  }
+  .touch-ui .sh-meter b {
+    font-size: 13px;
+  }
+  .touch-ui .sh-bar {
+    left: auto;
+    right: calc(var(--safe-r) + 104px);
+    bottom: calc(var(--safe-b) + 92px);
+    transform: none;
+  }
+  .touch-ui .sh-slot {
+    width: 48px;
+    height: 48px;
+  }
+  .touch-ui .sh-use {
+    bottom: calc(var(--safe-b) + 168px);
+    right: calc(var(--safe-r) + 18px);
+    width: 62px;
+    height: 62px;
+  }
+  .touch-ui .sh-toasts {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 78px);
+  }
+}

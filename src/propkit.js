@@ -61,6 +61,11 @@ export function neon(color, k = NEON.k, extra = {}) {
   m.addEventListener('dispose', () => neonMats.delete(m))
   return m
 }
+// Recolours a neon material (keeps its k).
+export function setNeonColor(m, color) {
+  m.userData.base.set(color)
+  applyNeon(m)
+}
 export function setNeonBloom(on) {
   neonBloom = on
   for (const m of neonMats) applyNeon(m)
