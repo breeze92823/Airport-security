@@ -23,15 +23,18 @@ export function crewNotice(def, count) {
   if (count >= max) {
     return { kind: 'good', strip: `FULL CREW · +${best}% PAY`, title: 'FULL CREW', text: `Every post is covered. Best pay: +${best}% each.` }
   }
-  if (count === 0) return { kind: 'good', strip: `${max === TEAM.max ? 'BEST PAY' : 'BRING A FRIEND'} · UP TO +${best}%`, title: '', text: '' }
-  if (count < min) {
+  // DUO / SQUAD / HARD do not start until every slot is filled: they wait for players.
+  if (min > 1 && count < min) {
+    const more = min - count
+    if (count === 0) return { kind: 'good', strip: `STARTS WHEN FULL · +${best}% PAY`, title: '', text: '' }
     return {
       kind: 'warn',
-      strip: `NEED ${min} PLAYERS`,
-      title: `NEED ${min} PLAYERS`,
-      text: `This shift can't be worked alone. It starts when ${min - count} more player${min - count > 1 ? 's' : ''} step${min - count > 1 ? '' : 's'} in.`,
+      strip: `WAITING FOR ${more} MORE`,
+      title: `WAITING FOR PLAYERS: ${count}/${max}`,
+      text: `This shift starts when all ${max} slots are filled (${more} more). Want to play alone? Use the SOLO zone.`,
     }
   }
+  if (count === 0) return { kind: 'good', strip: `${max === TEAM.max ? 'BEST PAY' : 'BRING A FRIEND'} · UP TO +${best}%`, title: '', text: '' }
   if (count === 1) {
     return {
       kind: 'warn',

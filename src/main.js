@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ACESFilmicToneMapping, Clock, Group, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
-import { CAMERA, CLASSES, ECONOMY, LOBBY, SHIFT, SPAWN, graphicsPreset, RENDER } from './config.js'
+import { CAMERA, CLASSES, CLASSES_ENABLED, ECONOMY, LOBBY, SHIFT, SPAWN, graphicsPreset, RENDER } from './config.js'
 import { crewLine, crewNotice } from './lobby/crew.js'
 import * as bloxity from './bloxity.js'
 import { install as installInput, isLocked, onKey } from './input.js'
@@ -302,6 +302,7 @@ function interact() {
   if (!it || hud.isOpen()) return
   if (it.crate) hud.openCrate(it.crate)
   else if (it.cls) {
+    if (!CLASSES_ENABLED) return
     S.inspectStatue(it.cls)
     hud.open('classes', { focus: it.cls })
   } else if (it.id === 'vault') {
@@ -528,7 +529,7 @@ renderer.setAnimationLoop(() => {
     // Class zone by the bus: walking in opens the class picker once per visit.
     const C = LOBBY.classZone
     const inside = Math.abs(player.position.x - C.x) < C.w / 2 && Math.abs(player.position.z - C.z) < C.d / 2
-    if (inside && !inClassZone) {
+    if (CLASSES_ENABLED && inside && !inClassZone) {
       sfx.zoneEnter()
       hud.open('classes')
     }
@@ -537,7 +538,7 @@ renderer.setAnimationLoop(() => {
     // Prompt for the nearest interactable (the class zone opens on its own).
     const near = lobby.nearest
     if (near && !near.auto) near.promptText = promptFor(near)
-    hud.setPrompt(near && !near.auto ? near : null)
+    hud.setPrompt(near && !near.auto && (CLASSES_ENABLED || !near.cls) ? near : null)
   }
 
   // Audio listener follows the camera; the jet loop follows the plane.
