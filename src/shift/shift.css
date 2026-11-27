@@ -1991,3 +1991,92 @@ body.cams-open .touch-root {
     font-size: 0.9em;
   }
 }
+
+/* --- Portrait phones: keep the 3D view clear. Compact objective card, tiny chips, ----
+   short description, controls kept to the edges. Loaded last so it wins. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .touch-ui .sh-banner {
+    font-size: 17px;
+    width: 52vw;
+    min-width: 0;
+    padding: 3px 0 4px;
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 6px);
+  }
+  .touch-ui .sh-obj {
+    width: min(46vw, 210px);
+    right: calc(var(--safe-r) + 6px);
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 124px);
+    border-radius: 6px;
+  }
+  .touch-ui .sh-obj-head {
+    padding: 3px 8px;
+    gap: 6px;
+    font-size: 12px;
+    border-width: 2px;
+    border-bottom: none;
+  }
+  .touch-ui .sh-obj-body {
+    padding: 6px 7px;
+    gap: 6px;
+    border-width: 2px;
+    border-top: none;
+  }
+  .touch-ui .sh-obj-text h3 {
+    font-size: 13px;
+    margin-bottom: 2px;
+    line-height: 1.15;
+  }
+  .touch-ui .sh-obj-text p {
+    font-size: 10.5px;
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .touch-ui .sh-step {
+    margin-top: 4px;
+    padding: 1px 8px;
+    border-width: 2px;
+    font-size: 11px;
+  }
+  .touch-ui .sh-chk {
+    max-width: 130px;
+    gap: 3px;
+    padding: 4px 4px 5px;
+  }
+  .touch-ui .sh-chk span {
+    gap: 3px;
+    padding: 1px 6px 1px 3px;
+    border-width: 1.5px;
+    font-size: 10px;
+  }
+  .touch-ui .sh-mods {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 100px);
+    max-width: 40vw;
+  }
+  .touch-ui .sh-case {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 230px);
+    width: min(70vw, 280px);
+  }
+  .touch-ui .sh-bar {
+    bottom: calc(var(--safe-b) + 128px);
+    gap: 5px;
+    left: calc(var(--safe-l) + 8px);
+    transform: none;
+  }
+  .touch-ui .sh-slot {
+    width: 44px;
+    height: 44px;
+    padding: 4px;
+    opacity: 0.85;
+  }
+  .touch-ui .sh-slot span {
+    font-size: 10px;
+    left: 4px;
+    top: 1px;
+  }
+  .touch-ui .sh-talk {
+    bottom: calc(var(--safe-b) + 190px);
+  }
+}
