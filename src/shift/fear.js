@@ -152,6 +152,9 @@ export function createFear(ctx) {
   let gazeWhisper = 0
   let gazeHint = false
   let hinted = [false, false, false, false]
+  let hintAt = 0
+  // How to bring fear down: soda from the cooler (free, never runs out), then drink it.
+  const fixHint = () => (ctx.hasSoda?.() ? 'Press 2 (or tap the soda) and use it to drink and calm down.' : 'Grab a free FIZZ from the cooler (E), then press 2 to drink it.')
   let glitchAt = 0
   let glitch = null // { node, t }
   let spawnAcc = 0
@@ -565,11 +568,14 @@ export function createFear(ctx) {
             ctx.dip(stage >= 3)
             for (const n of ctx.nodes()) tag(n)
           }
-          if (!hinted[stage]) {
-            hinted[stage] = true
-            hud.toast(['', 'Your hands are shaking. A soda from the cooler calms you down.', 'You are SHAKEN. Do not trust everything you see.', 'PANIC. Calm down before you crash out!'][stage], stage >= 2 ? 'bad' : '')
-          }
+          hud.toast(['', 'Fear is rising! ' + fixHint(), 'You are SHAKEN. ' + fixHint(), 'PANIC! ' + fixHint()][stage], stage >= 2 ? 'bad' : 'gold')
+          hintAt = t + 25
         } else sfx.sigh(1, 0.5)
+      }
+      // While fear stays up, repeat how to bring it down every 25 s.
+      if (stage >= 1 && !seq && !over && t > hintAt) {
+        hintAt = t + 25
+        hud.toast('Fear is high. ' + fixHint(), stage >= 2 ? 'bad' : 'gold')
       }
       const u = fearU()
       const panic = smooth(F.stages[2] - 5, 100, v)

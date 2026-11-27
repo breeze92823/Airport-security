@@ -395,6 +395,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     },
     shiftNo: () => st?.n ?? 1,
     onCamera: () => cams.open,
+    hasSoda: () => !!st?.inv?.soda,
   })
   // --- Screening room: flagged passengers, tests and decisions (screening.js) ---
   const screening = createScreening({
@@ -1264,7 +1265,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
   function enabledTargets() {
     const out = []
     if (!st.inv.taser) out.push({ id: 'dock', mesh: globalHits.dock.mesh, anchor: globalHits.dock.anchor, prompt: 'Take Taser' })
-    if (!st.inv.soda) out.push({ id: 'cooler', mesh: globalHits.cooler.mesh, anchor: globalHits.cooler.anchor, prompt: st.sodas > 0 ? `Grab Soda (${st.sodas} left)` : 'Cooler Empty' })
+    if (!st.inv.soda) out.push({ id: 'cooler', mesh: globalHits.cooler.mesh, anchor: globalHits.cooler.anchor, prompt: 'Grab Soda (free)' })
     out.push({ id: 'lock', mesh: globalHits.lock.mesh, anchor: globalHits.lock.anchor, prompt: 'Lockdown' })
     out.push({ id: 'cams', mesh: globalHits.cams.mesh, anchor: globalHits.cams.anchor, prompt: 'Watch Cameras' })
     out.push({ id: 'door', mesh: globalHits.door.mesh, anchor: globalHits.door.anchor, prompt: exitDoor.isOpen ? 'Close Door' : 'Open Door' })
@@ -1489,16 +1490,11 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
         hud.toast('Taser equipped. Click / TASE to fire.', 'gold')
         break
       case 'cooler':
-        if (st.sodas <= 0) {
-          sfx.locked()
-          hud.toast('The cooler is empty. Cooler Stock in the lobby shop adds cans.', 'bad')
-          break
-        }
-        st.sodas--
+        // The cooler never runs out: it restocks as soon as you take a can.
         st.inv.soda = true
         sfx.thunk()
         sfx.pickup()
-        hud.toast(st.sodas ? `Grabbed a FIZZ. ${st.sodas} left in the cooler tonight.` : 'Grabbed the last FIZZ. Make it count.', st.sodas ? '' : 'gold')
+        hud.toast('Grabbed a FIZZ. Press 2 to drink it and calm down. The cooler restocks.', '')
         break
       case 'lock':
         pressLockdown()

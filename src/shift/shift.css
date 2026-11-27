@@ -1797,6 +1797,24 @@ body.cams-open .touch-root {
 .sh-crew.on ~ .sh-mods {
   top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(64px, 10.8vmin, 108px) + clamp(22px, 3.4vmin, 30px));
 }
+/* Toasts drop below the crew chip / modifier chips instead of printing over them. */
+.sh:has(.sh-crew.on) .sh-toasts,
+.sh:has(.sh-mods.on) .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(64px, 10.8vmin, 108px) + clamp(30px, 4.6vmin, 40px));
+}
+.sh:has(.sh-crew.on):has(.sh-mods.on) .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(64px, 10.8vmin, 108px) + clamp(52px, 8vmin, 70px));
+}
+.touch-ui .sh:has(.sh-crew.on) .sh-toasts,
+.touch-ui .sh:has(.sh-mods.on) .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 160px);
+}
+.sh:has(.sh-ld.on) .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(170px, 25vmin, 250px));
+}
+.touch-ui .sh:has(.sh-ld.on) .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 236px);
+}
 .sh.cams .sh-crew,
 .sh.hiding .sh-crew,
 .sh:has(.sh-ld.on) .sh-crew {
