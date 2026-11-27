@@ -1,7 +1,7 @@
 // Every tunable constant lives here; the rest of src/ holds no theme values.
 
 // --- Identity -------------------------------------------------------------
-export const GAME_SLUG = 'bowling-roll' // slug registered on bloxity.io
+export const GAME_SLUG = 'airport-security' // slug registered on bloxity.io
 export const GAME_TITLE = 'Airport Security'
 
 // Forces the Bloxity SDK and avatar CDN to be treated as unavailable (see .env.example).
@@ -287,7 +287,8 @@ export const LOBBY = {
     { id: 'solo', label: 'SOLO', x: -16.5, z: -23, max: 1, countdown: 6 },
     { id: 'duo', label: 'DUO', x: -5.5, z: -23, max: 2, countdown: 10 },
     { id: 'squad', label: 'SQUAD', x: 5.5, z: -23, max: 4, countdown: 12 },
-    { id: 'hard', label: 'HARD MODE', x: 16.5, z: -23, max: 4, countdown: 12, unlockShift: 6 },
+    { id: 'hard', label: 'HARD MODE', x: 16.5, z: -23, max: 4, min: 2, countdown: 12, unlockShift: 6 }, // min: real players needed (online)
+    { id: 'endless', label: 'ENDLESS', x: 27.5, z: -23, max: 1, countdown: 6, unlockShift: 20 },
   ],
   zoneSize: { w: 8, d: 6.5, h: 3.2 },
   classZone: { x: -31.5, z: -4, w: 6, d: 6 }, // in front of the shuttle bus: opens the class picker
@@ -296,6 +297,17 @@ export const LOBBY = {
   questBoard: { x: -43.2, z: 20 },
   bus: { x: -40, z: -4 },
   interactRadius: 3.4,
+}
+
+// Teams: real players only (no bots, no helper). Index = team size - 1. A bigger crew gets more
+// passengers in total but fewer each, and every member is paid more, so a full crew is the best
+// deal and a solo shift the hardest. The server (Airport-security-backend src/zones.ts) owns the
+// zone head counts, the countdown and the launch; keep its ZONES in step with LOBBY.zones.
+export const TEAM = {
+  max: 4,
+  passengers: [1, 1.7, 2.3, 2.8], // x the shift's passenger count
+  pay: [1, 1.15, 1.3, 1.5], // x every positive payout, per player
+  fullSeconds: 3, // a full zone cuts the countdown to this (offline mirror of the server)
 }
 
 export const CLASSES = [
@@ -352,6 +364,12 @@ export const SHOP = [
   { id: 'marshal', kind: 'class', name: 'Air Marshal Pass', price: 9999, desc: 'A free taser every shift + the Anomaly Scanner. Keep it forever.', badge: 'BEST' },
   { id: 'nightvision', kind: 'perk', name: 'Night Vision', price: 2500, desc: 'See clearly in blacked-out terminals.' },
   { id: 'luckybadge', kind: 'perk', name: 'Lucky Badge', price: 3000, desc: '+25% cash from the Payroll Vault, forever.' },
+  { id: 'printscan', kind: 'perk', name: 'Fingerprint Scanner', price: 150, desc: 'Unlocks the fingerprint test in the screening room, forever.' },
+  { id: 'polygraph', kind: 'perk', name: 'Lie Detector', price: 300, desc: 'Unlocks the lie detector in the screening room, forever.' },
+  { id: 'brainscan', kind: 'perk', name: 'Brain Scanner', price: 600, desc: 'Unlocks the brain scan in the screening room, forever.' },
+  { id: 'camrewind', kind: 'perk', name: 'Camera Rewind', price: 250, desc: 'Replay the last 10 seconds on any security camera, forever.' },
+  { id: 'camthermal', kind: 'perk', name: 'Thermal Cameras', price: 400, desc: 'See body heat on the security cameras, forever.' },
+  { id: 'crucifix', kind: 'perk', name: 'Crucifix', price: 200, desc: 'Banishes ghosts within 4 m. A taser passes straight through them. Yours forever.' },
   { id: 'doublepay', kind: 'boost', name: 'Double Pay (30 min)', price: 900, desc: 'Every cash reward is doubled for 30 minutes.', minutes: 30 },
   { id: 'carryon', kind: 'crate', name: 'Carry-On Crate', price: 350, desc: 'Common to Epic gear.' },
   { id: 'firstclass', kind: 'crate', name: 'First Class Crate', price: 1200, desc: 'Uncommon to Legendary gear.' },
@@ -362,6 +380,7 @@ export const ECONOMY = {
   vaultPay: 150, // cash per Payroll Vault collect
   vaultCooldown: 600, // s between collects
   luckyBadgeBonus: 0.25,
+  adBoostMinutes: 10, // Double Pay from one rewarded ad (the server decides it when online; Airport-security-backend AD_REWARDS)
 }
 // Playtime gifts (Rewards window): claimable once the session has lasted `at` seconds.
 export const PLAYTIME_REWARDS = [
@@ -402,9 +421,150 @@ export const SHIFT = {
   // Passengers per shift: base + per shift number, capped.
   passengers: (n) => Math.min(9, 1 + n),
   anomalyChance: (n) => Math.min(0.5, 0.22 + n * 0.04),
-  pay: { checkIn: 14, catch: 30, lockdown: 18, wrongTase: -20, missed: -15, completeBonus: (n) => 40 + n * 15 },
-  stress: { perSecond: 0.11, scare: 14, flicker: 4, wrongTase: 18, missedAnomaly: 35, soda: -28, caught: -6, crash: 100 },
+  pay: { checkIn: 14, catch: 30, lockdown: 18, wrongTase: -20, missed: -15, detain: 30, perfectRead: 15, innocentDetained: -20, coworkerRight: 45, coworkerWrong: -40, slackWrong: -15, intruder: 25, lockdownClear: 30, banish: 20, crierLeft: 10, medic: 20, hero: 100, landing: 60, killerFound: 30, killerCaught: 60, killerLetter: 500, killerSpared: 200, doorLeft: 25, fireOut: 15, fireLost: -25, completeBonus: (n) => 40 + n * 15 },
+  stress: { perSecond: 0.11, scare: 14, flicker: 4, wrongTase: 18, missedAnomaly: 35, soda: -28, caught: -6, crash: 100, eyeContact: 0.6, watcher: 4, testRun: 1.5, testFail: 3, innocentDetained: 8, perfectRead: -10, suspectWait: 2, coworkerWrong: 8, coworkerLost: 10, lockdownStart: 12, lockdownClear: -15, intruderTouch: 25, ghostTouch: 25, crier: 10, taken: 25, banish: -6, crierLeft: -4, spiritMiss: 5, medic: -5, flyover: 8, fire: 0.09, landingClear: -10, killerCall: 6, killerMiss: 8, killerHere: 3, thunder: 1.5, doorKnock: 1, doorLeft: -6 },
+  // Fear (the stress meter is the only life bar, see src/shift/fear.js). Stages start at
+  // these percentages: 1 uneasy, 2 shaken (false tells, the watcher), 3 panic. `leave` is
+  // the hysteresis below a threshold before a stage drops again.
+  fear: {
+    stages: [25, 50, 75],
+    names: ['CALM', 'UNEASY', 'SHAKEN', 'PANIC'],
+    leave: 4,
+    falseTell: 0.15, // chance an innocent shows a tell that is not there, from stage 2
+    eyeContactAfter: 2, // s of holding an anomaly's gaze before it starts to cost
+    blackouts: 1, // crash outs you wake up from per shift; the next one ends the shift
+    wake: 40, // fear you wake up with
+    watcher: { every: [16, 30], look: 0.55, near: 3.6 }, // the hallucination: s between sightings, s of looking before it breaks, m
+  },
   taser: { range: 14, cooldown: 5 },
+  lockZ: -5.3, // the lockdown panel on the right wall (room-local z)
+  // Terminal lockdown (src/shift/lockdown.js): intruders loose in the building.
+  lockdown: {
+    from: 6, // first shift a lockdown can happen by chance
+    chance: (n) => Math.min(0.6, 0.05 * n), // rolled once, when 70% of the passengers are done
+    letThrough: 3, // this many anomalies let through in one shift forces one
+    alarm: 5, // s of sirens before anything moves
+    survive: 55, // s to hold out (+2 per shift number)
+    maxHunters: 3,
+    hunterSpeed: 1.12, // x a passenger's walk
+    doorHold: 15, // s a shut door holds an intruder
+    doorJam: 22, // s a forced door stays jammed open
+    paLure: 10, // s intruders follow a PA chime
+    paCooldown: 18,
+    searchTime: 6, // s one searches a room you are hiding in before it moves on
+    hideCalm: 0.25, // fear off per second while hidden
+    touch: 1.05, // m: this close and it has you
+    blackoutFrom: 8, // first shift the power-failure variant can happen
+  },
+  // Endless mode (src/shift/endless.js): a run of shifts back to back, each with modifiers.
+  endless: {
+    start: 21, // a run always begins at this shift number (the zone unlocks via LOBBY.zones)
+    passengerCap: 12, // passengers per shift: min(cap, 1 + n)
+    carry: 0.5, // share of your fear that comes with you into the next shift
+    payStep: 0.1, // every positive payment is x (1 + payStep * (n - 20))
+    modEvery: 5, // one modifier, plus one more for every this many shifts into the run
+    maxMods: 3,
+    blackout: { k: 0.07, kPerk: 0.45 }, // how much light is left (with the Night Vision perk)
+    storm: { queue: 1.35, strike: [7, 15], close: 0.35 }, // more passengers; s between lightning; share of strikes that are close
+    inspector: { pay: 2, fine: 3 }, // pay x2, penalties x3
+    doubled: { chance: 0.35 }, // a second copy of someone you already checked in
+    backwards: { from: 22, chance: 0.3, speed: -9 }, // the clock runs backwards while it stands at your window
+    door: { from: 22, chance: 0.3, at: [35, 80], stay: 40, knock: [3, 5.5] }, // a door that was not there
+  },
+  // The man who remembers (src/shift/killer.js): one human, the same one, in a new disguise.
+  killer: {
+    from: 3, // first shift he can stand in your line
+    gap: [3, 5], // shifts between visits
+    at: 0.5, // where in the line he stands (share of the queue ahead of him)
+    posterFrom: 2, // visits before the wanted notice goes up on the cork board
+    replyWait: 11, // s he waits for an answer before taking silence as one
+    noteAbove: 2, // affinity from which he leaves you a true warning between visits...
+    noteChance: 0.7,
+    callBelow: -2, // ...and affinity at which he phones the booth instead
+    callChance: 0.75,
+    callAt: 0.35, // share of the passengers handled before the phone rings
+    ringFor: 16, // s it rings before he gives up
+    callLen: 45, // s he stays on a camera after you pick up
+    findTime: 1.4, // s his feed has to be on screen to count as found
+    holdAfter: 3, // the Nth time he is detained, it sticks
+    spareAffinity: 4, // this well liked (and never hurt) after `spareAfter` visits: he says goodbye
+    spareAfter: 5,
+  },
+  // The burning emergency landing (src/shift/landing.js): a Major Incident.
+  landing: {
+    every: 10, // every Nth shift has one
+    from: 12, // from this shift there is also a chance on any other shift
+    chance: 0.1,
+    at: 0.3, // it starts once this share of the passengers has been handled
+    approach: 20, // s from the first call to the survivors reaching the doors
+    crashAt: 15, // s into the approach the aircraft goes over the roof
+    survivors: [6, 8],
+    anomalies: (n) => (n >= 20 ? 3 : 2),
+    rows: 24, // the aircraft's last seat row (seats A-F)
+    medicStay: 13, // s a survivor sits with the medic before the ambulance takes them
+    fires: [26, 58], // s into the flood each fire breaks out in the hall
+    grow: 40, // s for a fire to reach full size
+    burnout: 80, // s before the sprinklers deal with one you left (and you are docked)
+    spray: { range: 5, cone: 0.42, burst: 1.1, knock: 0.42 }, // extinguisher: m, rad, s per press, heat off per burst
+  },
+  // Hauntings (src/shift/ghosts.js): things the taser does nothing to.
+  ghosts: {
+    from: 4, // first shift anything haunts the building
+    perShift: (n) => Math.min(3, 0.5 + 0.1 * n), // expected hauntings in a shift (the fraction is a chance of one more)
+    first: [18, 34], // s into the shift before the first one
+    gap: [26, 48], // s of quiet between two
+    chillRange: 9, // m: frost creeps in at the edge of the screen from here
+    crucifix: { perk: 'crucifix', radius: 4, cooldown: 20, missCooldown: 8 },
+    flier: { speed: 0.8, speedPerShift: 0.02, touch: 0.9, life: 70 },
+    dark: { step: 8, hold: 3, strike: 3.2 }, // s per room going dark; s on the breaker; s it stands behind you
+    crier: { life: 55, near: 3, look: 1.5, follow: 0.65, followFor: 22, touch: 0.9 },
+    tape: { step: 13, watch: 5 }, // s unwatched before it moves a camera closer; s on screen to burn it off the tape
+  },
+  // The night crew (src/shift/coworkers.js): Mo, Dez and Priya.
+  coworkers: {
+    from: 2, // first shift they are on
+    calmRadius: 4.5, // m: standing this close to Mo...
+    calm: 0.3, // ...takes this much fear off per second
+    dezTalk: 0.1, // fear per second while Dez is talking at you
+    priyaRight: 0.6, // how often her radio call is right
+    radioEvery: [42, 70], // s between her calls
+    perkTrust: 3, // trust at which each of them does something extra for you
+    replaceFrom: 5, // first shift one of them may come back from a break replaced
+    replaceChance: 0.22,
+    breakLen: [24, 38], // s away on a break
+    strikeAfter: 85, // s a copy waits before it comes for you
+    awayShifts: 3, // shifts someone who walked out stays away
+  },
+  // The camera desk (src/shift/cameras.js): thermal and rewind are bought once.
+  cameras: {
+    thermal: { perk: 'camthermal' },
+    rewind: { perk: 'camrewind', seconds: 10, step: 0.2, speed: 2.5 }, // s kept, s between samples, playback speed
+    staticRange: 5, // m: an anomaly this close to a lens makes the picture crackle
+  },
+  // Screening room (src/shift/screening.js): flag a passenger at the desk intercom, they
+  // are sent to the room east of the hall, you run tests on them and decide. Room-local
+  // metres; both doors are in the room's west wall (x = room.minX).
+  screening: {
+    from: 2, // first shift the intercom works on (shift 1 is the tutorial)
+    room: { minX: 9.3, maxX: 15.1, minZ: -10.5, maxZ: -3.3, height: 3.2 },
+    staffDoorZ: -4.2, // from the counter room
+    suspectDoorZ: -8.1, // from the passenger hall
+    doorHW: 0.5,
+    doorH: 2.15,
+    table: { x: 12.3, z: -6.9 },
+    chair: { x: 12.3, z: -7.86 },
+    tests: {
+      eye: { time: 8, hold: 0.9 }, // s allowed, s of light each eye needs
+      print: { time: 10, hold: 0.7, tol: 0.07, perk: 'printscan' }, // tol: alignment tolerance (fraction of the pad)
+      lie: { time: 34, rounds: 3, need: 2, perk: 'polygraph' }, // questions asked, responses you must capture
+      brain: { time: 16, slices: 4, need: 3, perk: 'brainscan' }, // slices scanned, clean slices needed
+    },
+    maxTests: 3, // tests you may run on one suspect (a retry of an UNCLEAR one does not count)
+    failChance: 0.65, // chance an anomaly fails each test (it always fails at least one)
+    wrongReading: 0.2, // at panic a machine reading may come back wrong (marked "?")
+    retry: 1, // re-runs allowed for an UNCLEAR result
+    patience: 110, // s a suspect sits before something happens
+  },
   // X-ray hall (behind the staff door): what a normal passenger's bag / body scan
   // hides, by shift number, and what each call pays (cash only).
   security: {
@@ -412,6 +572,9 @@ export const SHIFT = {
     concealed: (n) => (n <= 2 ? 0 : Math.min(0.15, 0.04 + n * 0.02)),
     pay: { clear: 8, contraband: 16, mistake: -12 },
   },
+  // The gate guard at the waiting-area door checks every passenger's paperwork. A skipped
+  // desk step (ID never scanned, no photo taken, no boarding pass handed over) costs cash.
+  guard: { fine: { id: 25, photo: 20, pass: 35 }, stress: 5 },
   sodaPrice: 0, // the staff cooler is free (one can at a time)
   ranks: [
     { at: 0, name: 'Trainee' },

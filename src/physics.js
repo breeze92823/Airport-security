@@ -99,6 +99,11 @@ export function addFixed(shape, position, rotation = null, { friction = 0.8, res
   return world.createCollider(shape)
 }
 
+// Removes a collider made with addFixed (doors and shutters that open).
+export function removeFixed(collider) {
+  if (collider && world) world.removeCollider(collider, true)
+}
+
 // Fixed box matching a BoxGeometry mesh (uses the mesh's world position/rotation and geometry size).
 export function addFixedBoxFor(mesh, opts) {
   const p = mesh.geometry.parameters

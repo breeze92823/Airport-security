@@ -1,13 +1,15 @@
 // Shift zones: glowing volumes in front of the terminal. Cyan = open, gold =
 // someone is inside and the countdown runs, red = locked (Hard Mode until
 // Shift 6). Each has a status plaque ("1/4  STARTING IN 7"), a bobbing arrow
-// while empty and rising motes. Players and crew NPCs both count as occupants;
-// at zero the zone launches everyone inside.
+// while empty and rising motes. Only real players count as occupants (the server's
+// head count online, see net.zones(); crew NPCs never enter a zone). The plaque's
+// strip warns about low head counts (crew.js).
 import { AdditiveBlending, BoxGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, PlaneGeometry, MeshBasicMaterial, SRGBColorSpace } from 'three'
 import { LOBBY } from '../config.js'
 import { neon, setNeonColor } from '../propkit.js'
 import { makeZoneBox } from './props.js'
 import { paintPlaque } from './paint.js'
+import { crewNotice } from './crew.js'
 
 const OPEN = '#19d9ff'
 const BUSY = '#ffd21f'
@@ -82,7 +84,8 @@ export function createZones(root, { createEmitter, isLocked, events }) {
       arrow,
       count: 0,
       playerInside: false,
-      npcs: new Set(),
+      online: false,
+      open: false,
       timer: def.countdown,
       phase: 'idle', // idle | counting | launching | cooldown
       phaseT: 0,
@@ -109,8 +112,12 @@ export function createZones(root, { createEmitter, isLocked, events }) {
     z.motes.setColor(c)
   }
 
+  // Locked for this player unless someone who has unlocked it is already standing in it.
+  const lockedFor = (z) => isLocked(z.def) && !(z.open && z.count > 0)
+
   function paint(z) {
-    const locked = isLocked(z.def)
+    const locked = lockedFor(z)
+    const notice = crewNotice(z.def, z.count)
     let title
     let sub
     if (locked) {
@@ -118,12 +125,20 @@ export function createZones(root, { createEmitter, isLocked, events }) {
       sub = `Finish Shift ${z.def.unlockShift}`
     } else {
       title = `${Math.min(z.count, z.def.max)}/${z.def.max}`
-      sub = z.phase === 'launching' ? 'LAUNCHING...' : z.phase === 'counting' ? `STARTING IN ${Math.ceil(z.timer)}` : 'WAITING...'
+      const short = z.online && z.count > 0 && z.count < (z.def.min ?? 1)
+      sub = z.phase === 'launching' ? 'LAUNCHING...' : z.phase === 'counting' ? `STARTING IN ${Math.ceil(z.timer)}` : short ? `NEED ${z.def.min} PLAYERS` : 'WAITING...'
     }
-    const key = `${title}|${sub}`
+    const key = `${title}|${sub}|${notice.strip}`
     if (key === z.lastShown) return
     z.lastShown = key
-    paintPlaque(z.canvas, { title, sub, tag: z.def.label, tagColor: locked ? '#d62f45' : z.def.id === 'hard' ? '#d62f45' : '#2f7cf6', locked })
+    paintPlaque(z.canvas, {
+      title,
+      sub,
+      tag: z.def.label,
+      tagColor: locked ? '#d62f45' : z.def.id === 'hard' ? '#d62f45' : z.def.id === 'endless' ? '#8a4dff' : '#2f7cf6',
+      locked,
+      strip: locked ? null : { text: notice.strip, kind: notice.kind },
+    })
     z.texture.needsUpdate = true
   }
   zones.forEach(paint)
@@ -131,62 +146,80 @@ export function createZones(root, { createEmitter, isLocked, events }) {
   return {
     zones,
     zoneAt,
-    // Room for an NPC to join (keeps one slot for the player).
-    hasRoom(z) {
-      return !isLocked(z.def) && z.phase !== 'launching' && z.count < z.def.max - (z.playerInside ? 0 : 1)
-    },
+    lockedFor,
     repaint() {
       for (const z of zones) {
         z.lastShown = ''
         paint(z)
       }
     },
-    update(dt, t, px, pz, npcs) {
+    // `remote` = the server's zone table (net.zones(): id -> { count, phase, left, open }) or null
+    // offline. Online the server owns the head count (real players only), the countdown and the
+    // launch (net.onLaunch); offline the zone runs a local solo countdown.
+    update(dt, t, px, pz, remote = null) {
       for (const z of zones) {
-        const locked = isLocked(z.def)
+        const rs = remote?.get?.(z.def.id) ?? null
+        z.online = !!rs
+        z.open = rs ? rs.open : false
+        if (rs) z.count = rs.count
+        const locked = lockedFor(z)
         const wasInside = z.playerInside
         z.playerInside = contains(z, px, pz)
         if (z.playerInside && !wasInside) events.enter(z, locked)
         if (!z.playerInside && wasInside) events.leave(z)
-        z.npcs.clear()
-        for (const n of npcs) if (n.active && contains(z, n.x, n.z)) z.npcs.add(n)
-        z.count = (z.playerInside ? 1 : 0) + z.npcs.size
 
-        if (locked) {
-          setColor(z, LOCKED)
-          z.phase = 'idle'
-        } else if (z.phase === 'cooldown') {
-          z.phaseT -= dt
-          if (z.phaseT <= 0) z.phase = 'idle'
-          setColor(z, OPEN)
-        } else if (z.phase === 'launching') {
-          z.phaseT -= dt
-          if (z.phaseT <= 0) {
-            z.pillarT = 0
-            events.launch(z, z.playerInside, [...z.npcs])
-            z.phase = 'cooldown'
-            z.phaseT = 2.5
-            z.timer = z.def.countdown
+        if (rs) {
+          const ph = rs.phase
+          if (ph !== z.phase) {
+            if (ph === 'launching' && z.playerInside) events.launching(z)
+            if (z.phase === 'launching' && ph === 'cooldown') {
+              z.pillarT = 0
+              events.launch(z)
+            }
+            z.phase = ph
           }
-        } else if (z.count > 0) {
-          if (z.phase === 'idle') {
-            z.phase = 'counting'
-            z.timer = z.def.countdown
-          }
-          const before = Math.ceil(z.timer)
-          z.timer -= dt
-          const now = Math.ceil(z.timer)
-          if (now !== before && now > 0 && z.playerInside) events.tick(z, now)
-          if (z.timer <= 0) {
-            z.phase = 'launching'
-            z.phaseT = 1.1
-            if (z.playerInside) events.launching(z)
-          }
-          setColor(z, BUSY)
+          if (ph === 'counting' && rs.left !== z.timer && rs.left > 0 && z.playerInside && rs.left < z.timer) events.tick(z, rs.left)
+          z.timer = ph === 'counting' ? rs.left : z.def.countdown
+          setColor(z, locked ? LOCKED : ph === 'counting' || ph === 'launching' ? BUSY : OPEN)
         } else {
-          z.phase = 'idle'
-          z.timer = z.def.countdown
-          setColor(z, OPEN)
+          z.count = z.playerInside ? 1 : 0
+          if (locked) {
+            setColor(z, LOCKED)
+            z.phase = 'idle'
+          } else if (z.phase === 'cooldown') {
+            z.phaseT -= dt
+            if (z.phaseT <= 0) z.phase = 'idle'
+            setColor(z, OPEN)
+          } else if (z.phase === 'launching') {
+            z.phaseT -= dt
+            if (z.phaseT <= 0) {
+              z.pillarT = 0
+              events.launch(z)
+              if (z.playerInside) events.soloLaunch(z)
+              z.phase = 'cooldown'
+              z.phaseT = 2.5
+              z.timer = z.def.countdown
+            }
+          } else if (z.count > 0) {
+            if (z.phase === 'idle') {
+              z.phase = 'counting'
+              z.timer = z.def.countdown
+            }
+            const before = Math.ceil(z.timer)
+            z.timer -= dt
+            const now = Math.ceil(z.timer)
+            if (now !== before && now > 0 && z.playerInside) events.tick(z, now)
+            if (z.timer <= 0) {
+              z.phase = 'launching'
+              z.phaseT = 1.1
+              if (z.playerInside) events.launching(z)
+            }
+            setColor(z, BUSY)
+          } else {
+            z.phase = 'idle'
+            z.timer = z.def.countdown
+            setColor(z, OPEN)
+          }
         }
         paint(z)
         // Arrow: bob over open zones, hidden when busy or locked.

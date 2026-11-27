@@ -432,7 +432,8 @@ export function paintTeaser(c, t, blink) {
 }
 
 // Rounded plaque, e.g. the "0/4  STARTING IN 5" zone status boards.
-export function paintPlaque(c, { title, sub, tag = null, tagColor = '#2f7cf6', locked = false }) {
+// `strip` = { text, kind: 'warn' | 'good' }: the head-count band (amber = harder, green = best pay).
+export function paintPlaque(c, { title, sub, tag = null, tagColor = '#2f7cf6', locked = false, strip = null }) {
   const w = c.width
   const h = c.height
   const ctx = c.getContext('2d')
@@ -447,8 +448,31 @@ export function paintPlaque(c, { title, sub, tag = null, tagColor = '#2f7cf6', l
   ctx.lineWidth = 6
   roundRect(ctx, 4, 4, w - 16, h - 18, 26)
   ctx.stroke()
-  slantText(ctx, title, w / 2 - 6, h * 0.33, { px: 74, fill: '#1c2a5c', ow: 0, shadow: false })
-  slantText(ctx, sub, w / 2 - 6, h * 0.66, { px: 40, fill: locked ? '#c4243a' : '#1f3f9a', ow: 0, shadow: false })
+  slantText(ctx, title, w / 2 - 6, h * (strip ? 0.24 : 0.33), { px: strip ? 66 : 74, fill: '#1c2a5c', ow: 0, shadow: false })
+  slantText(ctx, sub, w / 2 - 6, h * (strip ? 0.47 : 0.66), { px: strip ? 36 : 40, fill: locked ? '#c4243a' : '#1f3f9a', ow: 0, shadow: false })
+  if (strip) {
+    const warn = strip.kind === 'warn'
+    const sy = h * 0.59
+    const sh = 46
+    ctx.fillStyle = warn ? '#ffb020' : '#22b765'
+    roundRect(ctx, 22, sy, w - 52, sh, 12)
+    ctx.fill()
+    ctx.strokeStyle = warn ? '#8a4b00' : '#0d6b38'
+    ctx.lineWidth = 4
+    roundRect(ctx, 22, sy, w - 52, sh, 12)
+    ctx.stroke()
+    ctx.font = FONT(27, 700)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = warn ? '#3a1f00' : '#ffffff'
+    const text = `${warn ? '⚠ ' : ''}${strip.text}`
+    const tw = ctx.measureText(text).width
+    ctx.save()
+    ctx.translate(w / 2 - 6, sy + sh / 2 + 1)
+    if (tw > w - 76) ctx.scale((w - 76) / tw, 1)
+    ctx.fillText(text, 0, 0)
+    ctx.restore()
+  }
   if (tag) {
     ctx.font = FONT(24, 700)
     const tw = ctx.measureText(tag).width + 30

@@ -1,0 +1,171 @@
+/* Any-order desk checklist, the guard's fine card and the machine status strip. */
+.sh-chk {
+  display: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+.sh-chk.on {
+  display: flex;
+}
+.sh-chk span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  font-size: clamp(11px, 1.7vmin, 15px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #cdd6ee;
+}
+.sh-chk span i {
+  font-style: normal;
+  width: 1.3em;
+  height: 1.3em;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+}
+.sh-chk span.done {
+  border-color: #4dff7a;
+  color: #d8ffe2;
+  background: rgba(40, 160, 80, 0.3);
+}
+.sh-chk span.done i {
+  background: #27c658;
+  color: #04210e;
+}
+.sh-chk span.warn {
+  border-color: #ffd21f;
+  color: #fff3c4;
+}
+.sh-chk span.pop {
+  animation: sh-chk-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes sh-chk-pop {
+  0% {
+    transform: scale(0.6);
+    box-shadow: 0 0 0 0 rgba(77, 255, 122, 0.9);
+  }
+  60% {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 12px rgba(77, 255, 122, 0);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.sh-fine {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-t, 0px) + var(--toolbar-safe, 0px) + 120px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0;
+  width: min(86vw, 380px);
+}
+.sh-fine.on {
+  animation: sh-fine 4.6s ease forwards;
+}
+.sh-fine-in {
+  position: relative;
+  padding: 12px 16px 56px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fff6e0, #f2dfb4);
+  color: #2a1a10;
+  border: 3px solid #b3261e;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 0 4px rgba(179, 38, 30, 0.35);
+  overflow: hidden;
+}
+.sh-fine-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-bottom: 2px dashed rgba(42, 26, 16, 0.4);
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+.sh-fine-head b {
+  font-size: clamp(18px, 3vmin, 26px);
+  letter-spacing: 0.06em;
+  color: #b3261e;
+}
+.sh-fine-head em {
+  font-style: normal;
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  opacity: 0.7;
+}
+.sh-fine ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sh-fine li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: clamp(13px, 2vmin, 17px);
+  font-weight: 600;
+  padding: 2px 0;
+}
+.sh-fine li b,
+.sh-fine-total b {
+  color: #b3261e;
+}
+.sh-fine-total {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 2px solid #2a1a10;
+  font-weight: 800;
+  font-size: clamp(13px, 2vmin, 17px);
+}
+.sh-stamp {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  padding: 2px 14px;
+  border: 4px solid #b3261e;
+  border-radius: 8px;
+  color: #b3261e;
+  font-size: clamp(22px, 4vmin, 34px);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  transform: rotate(-12deg);
+  opacity: 0;
+  animation: sh-stamp 0.35s 0.55s cubic-bezier(0.2, 1.8, 0.4, 1) forwards;
+}
+@keyframes sh-stamp {
+  0% {
+    opacity: 0;
+    transform: rotate(-12deg) scale(3);
+  }
+  100% {
+    opacity: 0.9;
+    transform: rotate(-12deg) scale(1);
+  }
+}
+@keyframes sh-fine {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-40px) rotate(-3deg);
+  }
+  8% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) rotate(0);
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px);
+  }
+}

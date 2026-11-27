@@ -6,6 +6,8 @@ import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMat
 import { AIRPORT_NAME, CLASSES, LOBBY } from '../config.js'
 import { neon, put, solidBox, solidPole } from '../propkit.js'
 import { buildFigure } from './figure.js'
+import { makeAnimator } from '../avatar/animator.js'
+import { makeLife } from '../avatar/life.js'
 import { lightPool, mat, mats, rbox } from './kit.js'
 import { FONT, drawPlane, paintLawn, slantText, tex } from './paint.js'
 
@@ -264,7 +266,14 @@ function buildBooth(root, out) {
   out.obstacles.push({ x: 4.9, z: 42.3, r: 1.8 })
   const guard = buildFigure(CLASSES[3])
   guard.position.set(0, 0.2, 0.2)
+  guard.userData.dynamic = true
   g.add(guard)
+  const guardAnim = makeAnimator(guard)
+  const guardLife = makeLife(guard, { persona: 'alert' })
+  out.updaters.push((dt, t) => {
+    guardAnim.update(dt, { grounded: true, speed: 0, verticalVelocity: 0, turn: 0 })
+    guardLife.update(dt, t, {})
+  })
   lightPool(root, 4.9, 40.6, 2.4, '#ffd98a', 0.3)
   // Boom barrier across the inside of the gate.
   const arm = new Group()

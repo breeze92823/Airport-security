@@ -63,6 +63,11 @@ class PlayerAnimator {
     this.applyVisual(dt, input)
   }
 
+  // Re-applies the last pose (when update() was skipped this frame) so additive layers do not stack.
+  reapply() {
+    this.rig.applyPose(this.output)
+  }
+
   resolveState(dt, input) {
     if (!input.grounded) {
       // Ignore the few frames of a step down a ledge; only a real drop is airborne.

@@ -39,9 +39,500 @@
   opacity: 0;
   transition: opacity 0.4s;
 }
+/* --- Lockdown banner and the view from the locker --- */
+.sh-ld {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(70px, 11vmin, 112px));
+  translate: -50% 0;
+  display: none;
+  grid-template-columns: auto auto auto;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 0.7em;
+  max-width: min(92vw, 720px);
+  padding: 0.35em 1em 0.45em;
+  border: 3px solid #ff3a2a;
+  border-radius: 12px;
+  background: rgba(40, 0, 4, 0.82);
+  box-shadow: 0 0 26px rgba(255, 40, 30, 0.55);
+  font-size: clamp(13px, 2.1vmin, 22px);
+  text-align: center;
+  z-index: 4;
+  pointer-events: none;
+}
+.sh-ld.on {
+  display: grid;
+}
+.sh-ld b {
+  white-space: nowrap;
+  font-size: 1.5em;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: #ff5a4a;
+  animation: sh-ld-blink 0.9s steps(2, jump-none) infinite;
+}
+.sh-ld em {
+  font-style: normal;
+  font-weight: 700;
+  font-size: 1.4em;
+  font-variant-numeric: tabular-nums;
+}
+.sh-ld i {
+  font-style: normal;
+  font-weight: 600;
+  color: #ffd23d;
+}
+.sh-ld p {
+  grid-column: 1 / -1;
+  margin: 0.15em 0 0;
+  font-size: 0.92em;
+  line-height: 1.25;
+  color: #ffe1dc;
+}
+.sh-ld.clear {
+  border-color: #3dff8e;
+  background: rgba(0, 40, 16, 0.82);
+  box-shadow: 0 0 26px rgba(61, 255, 142, 0.5);
+}
+.sh-ld.clear b {
+  color: #3dff8e;
+  animation: none;
+}
+@keyframes sh-ld-blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+/* The shift banner and the objective card make way for it; toasts drop below it. */
+.sh.locked .sh-banner {
+  opacity: 0.35;
+}
+.sh:has(.sh-ld.on) .sh-obj {
+  display: none;
+}
+.sh:has(.sh-ld.on) .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(170px, 25vmin, 250px));
+}
+.touch-ui .sh:has(.sh-ld.on) .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 236px);
+}
+.touch-ui .sh-ld {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 132px);
+}
+/* Short screens (phones in landscape): one line, in the shift banner's place. */
+.sh-ld em,
+.sh-ld i {
+  white-space: nowrap;
+}
+@media (max-height: 460px) {
+  .sh-ld {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 10px);
+    max-width: 60vw;
+    font-size: 12px;
+    padding: 0.2em 0.9em 0.25em;
+  }
+  /* Touch: the fear meter is top centre, so the strip goes right under it. */
+  .touch-ui .sh-ld {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 82px);
+    max-width: 60vw;
+    font-size: 12px;
+  }
+  .sh-ld p {
+    display: none;
+  }
+  .sh:has(.sh-ld.on) .sh-banner {
+    display: none;
+  }
+  .sh:has(.sh-ld.on) .sh-toasts {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 58px);
+  }
+  .touch-ui .sh:has(.sh-ld.on) .sh-toasts {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 122px);
+  }
+}
+/* On the camera desk the banner is a one-line strip under the fear meter (the door panel says the rest). */
+.sh.cams .sh-ld,
+.touch-ui .sh.cams .sh-ld {
+  left: calc(var(--safe-l, 0px) + 12px);
+  translate: none;
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(52px, 9vmin, 84px) + 92px);
+  font-size: clamp(11px, 1.7vmin, 16px);
+}
+.sh.cams .sh-ld p {
+  display: none;
+}
+.sh-hide {
+  position: absolute;
+  inset: 0;
+  display: none;
+  z-index: 3;
+}
+.sh-hide.on {
+  display: block;
+}
+/* Locker door from the inside: dark steel with five vent slats to look through. */
+.sh-slats {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #05060a 0 16%, transparent 16% 84%, #05060a 84%),
+    repeating-linear-gradient(180deg, #05060a 0 6.5%, transparent 6.5% 9.5%, #05060a 9.5% 13%);
+  -webkit-mask: linear-gradient(180deg, #000 0 24%, #000 24% 63%, #000 63%);
+  box-shadow: inset 0 0 120px 40px #000;
+}
+.sh-slats::before,
+.sh-slats::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #05060a;
+}
+.sh-slats::before {
+  top: 0;
+  height: 24%;
+}
+.sh-slats::after {
+  bottom: 0;
+  height: 37%;
+}
+.sh-hide button {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 18%);
+  translate: -50% 0;
+  min-height: 48px;
+  padding: 0 1.4em;
+  border: 3px solid #8a8f99;
+  border-radius: 12px;
+  background: #1a1d24;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: clamp(14px, 2.2vmin, 22px);
+  letter-spacing: 0.06em;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sh.hiding .sh-obj,
+.sh.hiding .sh-bar,
+.sh.hiding .sh-dot,
+.sh.hiding .sh-use,
+.sh.hiding .sh-prompt {
+  display: none;
+}
+body:has(.sh.hiding) .touch-root {
+  display: none;
+}
+/* The fear meter stays readable over the locker door. */
+.sh.hiding .sh-card {
+  z-index: 4;
+}
+/* --- Watching the cameras: only the fear meter, toasts and dialogue stay --- */
+.sh.cams .sh-obj,
+.sh.cams .sh-banner,
+.sh.cams .sh-bar,
+.sh.cams .sh-dot,
+.sh.cams .sh-use,
+.sh.cams .sh-prompt {
+  display: none;
+}
+body.cams-open .touch-root {
+  display: none;
+}
+/* The fear meter moves up under the camera title, clear of the feed buttons. */
+.sh.cams .sh-card {
+  bottom: auto;
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(52px, 9vmin, 84px));
+  scale: 0.82;
+  transform-origin: left top;
+}
+.touch-ui.cams-open .sh.cams .sh-card {
+  scale: 1;
+}
+/* --- Case card: what the passenger really was (hud.caseCard) --- */
+.sh-case {
+  position: absolute;
+  right: calc(var(--safe-r) + var(--pad));
+  top: 44%;
+  width: clamp(220px, 26vw, 360px);
+  translate: 115% 0;
+  opacity: 0;
+  transition: translate 0.45s cubic-bezier(0.2, 1.2, 0.3, 1), opacity 0.3s;
+  pointer-events: none;
+  z-index: 4;
+}
+.sh-case.on {
+  translate: 0 0;
+  opacity: 1;
+}
+.sh-case-in {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 12px 18px;
+  border-radius: 12px;
+  background: #f4efe0;
+  color: #16171c;
+  border-left: 10px solid #1c8f3a;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  rotate: -1.5deg;
+}
+.sh-case.bad .sh-case-in {
+  border-left-color: #c9202a;
+}
+.sh-case em {
+  font-size: clamp(11px, 1.5vmin, 15px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #1c8f3a;
+}
+.sh-case.bad em {
+  color: #c9202a;
+}
+.sh-case b {
+  font-size: clamp(18px, 2.8vmin, 30px);
+  font-style: italic;
+  line-height: 1.05;
+}
+.sh-case p {
+  margin: 2px 0 0;
+  font-size: clamp(12px, 1.7vmin, 17px);
+  line-height: 1.25;
+}
+.sh-case small {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 2px dashed rgba(0, 0, 0, 0.18);
+  font-size: clamp(11px, 1.5vmin, 15px);
+  font-weight: 600;
+  color: #4a4f5c;
+}
+/* Touch: a compact card under the fear meter, clear of the controls. */
+.touch-ui .sh-case {
+  right: auto;
+  left: 50%;
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 345px); /* under the objective card */
+  width: min(86vw, 340px);
+  translate: -50% -30px;
+}
+.touch-ui .sh-case.on {
+  translate: -50% 0;
+}
+@media (max-height: 460px) {
+  .touch-ui .sh-case {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 84px);
+    width: min(46vw, 320px);
+  }
+  .touch-ui .sh-case p {
+    display: none;
+  }
+}
+/* --- Fear: heartbeat pulse, gaze tunnel, eyelids, crash-out title (fear.js) --- */
+.sh-veins,
+.sh-tunnel {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.sh-veins {
+  background:
+    radial-gradient(ellipse at center, transparent 50%, rgba(160, 0, 12, 0.5) 80%, rgba(70, 0, 4, 0.95) 100%),
+    radial-gradient(ellipse at 50% 120%, rgba(120, 0, 10, 0.5), transparent 55%);
+}
+.sh-tunnel {
+  background: radial-gradient(circle at 50% 46%, transparent 12%, rgba(0, 0, 0, 0.8) 58%, #000 100%);
+}
+.sh-lid {
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  height: 0;
+  background: #000;
+  pointer-events: none;
+  display: none;
+  z-index: 5; /* over the whole HUD (the portrait is z 2), under the windows */
+}
+/* Fully shut: square the lids off so no light leaks at the corners of the eye. */
+.sh-lid.shut.top,
+.sh-lid.shut.bot {
+  border-radius: 0;
+}
+.sh-lid.on {
+  display: block;
+}
+.sh-lid.top {
+  top: 0;
+  border-radius: 0 0 50% 50% / 0 0 22% 22%;
+  box-shadow: 0 10px 34px 18px #000;
+}
+.sh-lid.bot {
+  bottom: 0;
+  border-radius: 50% 50% 0 0 / 22% 22% 0 0;
+  box-shadow: 0 -10px 34px 18px #000;
+}
+.sh-crash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2vmin;
+  padding: 0 6vw;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+.sh-crash.on {
+  opacity: 1;
+  transition: opacity 0.9s 0.35s;
+}
+.sh-crash h1 {
+  margin: 0;
+  font-size: clamp(34px, 9vmin, 110px);
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: #e3161f;
+  text-shadow: 0 0 24px rgba(255, 30, 30, 0.75), 0 4px 0 #2a0003;
+}
+.sh-crash.on h1 {
+  animation: sh-crash-in 2.4s ease-out both;
+}
+.sh-crash p {
+  margin: 0;
+  font-size: clamp(15px, 2.6vmin, 30px);
+  color: #c9ccd4;
+  letter-spacing: 0.04em;
+}
+@keyframes sh-crash-in {
+  0% {
+    letter-spacing: 0.5em;
+    filter: blur(6px);
+  }
+  60% {
+    filter: blur(0);
+  }
+  100% {
+    letter-spacing: 0.08em;
+  }
+}
+/* Calming down next to a coworker: a soft green breath on the meter. */
+.sh-card.calm .sh-meter {
+  animation: sh-calm 2.4s ease-in-out infinite;
+}
+.sh-card.calm .sh-meter::after {
+  content: 'CALMING';
+  position: absolute;
+  left: 16%;
+  top: 50%;
+  translate: 0 -50%;
+  font-size: clamp(10px, 1.3vmin, 15px);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #d8ffe6;
+  text-shadow: 0 1px 0 #000, 0 0 6px #000;
+}
+@keyframes sh-calm {
+  50% {
+    box-shadow: 0 0 0 3px #1a1d24, 0 0 16px 4px rgba(61, 255, 142, 0.7);
+  }
+}
+/* The stage chip next to the meter label, and the card's reaction to each stage. */
+.sh-stage {
+  display: inline-block;
+  margin-left: 0.35em;
+  padding: 0 0.45em;
+  border-radius: 0.4em;
+  font-style: italic;
+  background: #1c8f3a;
+  color: #fff;
+  text-shadow: none;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+.sh[data-fear='1'] .sh-stage {
+  background: #d8a513;
+  color: #161000;
+}
+.sh[data-fear='2'] .sh-stage {
+  background: #e8641a;
+}
+.sh[data-fear='3'] .sh-stage {
+  background: #e3161f;
+  animation: sh-stage-blink 0.5s steps(2, jump-none) infinite;
+}
+@keyframes sh-stage-blink {
+  50% {
+    background: #7a0a10;
+  }
+}
+.sh[data-fear='2'] .sh-card-pic {
+  animation: sh-jitter 0.32s linear infinite;
+}
+.sh[data-fear='3'] .sh-card-pic {
+  animation: sh-jitter 0.14s linear infinite;
+  filter: saturate(0.5) brightness(0.85);
+}
+@keyframes sh-jitter {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: 1.5px -1px;
+  }
+  50% {
+    translate: -1px 1.5px;
+  }
+  75% {
+    translate: -1.5px -0.5px;
+  }
+}
+.sh-card.fear-up .sh-stage {
+  animation: sh-stage-up 0.7s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.sh-card.fear-down .sh-stage {
+  animation: sh-stage-down 0.6s ease-out;
+}
+.sh[data-fear='3'] .sh-card.fear-up .sh-stage {
+  animation: sh-stage-up 0.7s cubic-bezier(0.2, 1.6, 0.4, 1), sh-stage-blink 0.5s 0.7s steps(2, jump-none) infinite;
+}
+@keyframes sh-stage-up {
+  0% {
+    scale: 2.4;
+    rotate: -6deg;
+  }
+  100% {
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+@keyframes sh-stage-down {
+  0% {
+    scale: 0.7;
+    opacity: 0.4;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh[data-fear] .sh-card-pic,
+  .sh[data-fear='3'] .sh-stage {
+    animation: none;
+  }
+}
 .sh-flash {
   position: absolute;
   inset: 0;
+  z-index: 7;
+  pointer-events: none;
   background: #fff;
   opacity: 0;
 }
@@ -335,7 +826,8 @@
 }
 .sh-card-label {
   position: absolute;
-  left: 30%;
+  left: 35%;
+  white-space: nowrap;
   bottom: 0;
   font-size: clamp(13px, 1.8vmin, 21px);
   font-weight: 700;
@@ -591,6 +1083,7 @@
 .sh-veil {
   position: absolute;
   inset: 0;
+  z-index: 6;
   background: rgba(3, 6, 18, 0.72);
   display: none;
   align-items: center;
@@ -803,8 +1296,18 @@
 .touch-ui .sh-card-cash {
   font-size: 15px;
 }
+/* Touch: no room for the label, so only the fear-stage chip shows, tucked under the meter. */
 .touch-ui .sh-card-label {
-  display: none;
+  left: auto;
+  right: 6px;
+  bottom: -7px;
+  font-size: 0;
+  z-index: 3;
+}
+.touch-ui .sh-stage {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.04em;
 }
 .touch-ui .sh-toasts {
   top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 128px);
@@ -910,4 +1413,392 @@
   .touch-ui .sh-toasts {
     top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 78px);
   }
+}
+
+/* --- Hauntings: frost at the edge of the screen, and the hold bar --- */
+.sh-chill {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at center, transparent 46%, rgba(150, 215, 255, 0.2) 76%, rgba(225, 245, 255, 0.62) 100%),
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0.05) 0deg 1.2deg, transparent 1.2deg 4deg);
+  -webkit-mask: radial-gradient(ellipse at center, transparent 52%, #000 100%);
+  mask: radial-gradient(ellipse at center, transparent 52%, #000 100%);
+  box-shadow: inset 0 0 14vmin 4vmin rgba(190, 235, 255, 0.4);
+  transition: opacity 0.3s;
+}
+.sh-hold {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  translate: -50% 0;
+  width: min(72vw, 340px);
+  display: none;
+  z-index: 6;
+  text-align: center;
+  pointer-events: none;
+}
+.sh-hold.on {
+  display: block;
+}
+.sh-hold span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: clamp(13px, 2.1vmin, 20px);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-shadow: 0 2px 0 #000, 0 0 10px rgba(0, 0, 0, 0.9);
+}
+.sh-hold div {
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+.sh-hold i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #ffd23d, #fff3b0);
+  box-shadow: 0 0 12px rgba(255, 220, 120, 0.8);
+}
+.sh-use.small {
+  font-size: 13px;
+}
+
+/* --- Emergency landing: the manifest on the objective card, smoke in the air --- */
+.sh-man {
+  display: none;
+  padding: 7px 10px 9px;
+  border-top: 3px solid #d3222a;
+  background: #1a0c0e;
+  color: #ffe9e4;
+  font-size: clamp(11px, 1.55vmin, 15px);
+  line-height: 1.3;
+}
+.sh-man.on {
+  display: block;
+}
+.sh-man b {
+  display: block;
+  font-size: 1.1em;
+  letter-spacing: 0.06em;
+  color: #ff8a7a;
+}
+.sh-man p {
+  margin: 2px 0 5px;
+}
+.sh-man-seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sh-man-seats i {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #23402c;
+  color: #b9ffcf;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sh-man-seats i.bad {
+  background: #5a1418;
+  color: #ffc4bd;
+}
+.sh-man em {
+  display: block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #d3222a;
+  color: #fff;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  animation: sh-ld-blink 0.9s steps(2, jump-none) infinite;
+}
+.sh-smoke {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(40, 34, 30, 0.55), transparent 60%),
+    radial-gradient(ellipse at 75% 35%, rgba(30, 26, 24, 0.5), transparent 55%),
+    linear-gradient(180deg, rgba(34, 28, 24, 0.75), rgba(40, 30, 22, 0.25) 55%, transparent 85%);
+  transition: opacity 0.6s;
+}
+.sh-man p small {
+  font-size: 1em;
+  opacity: 0.85;
+}
+@media (max-width: 640px), (max-height: 460px) {
+  .sh-man p small {
+    display: none;
+  }
+}
+
+/* --- The man who remembers: what you say back, and paper held up to read --- */
+.sh-replies {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + clamp(205px, 29vh, 285px));
+  translate: -50% 0;
+  width: min(92vw, 560px);
+  display: none;
+  z-index: 6;
+  padding: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  background: rgba(8, 10, 18, 0.9);
+}
+.sh-replies.on {
+  display: block;
+}
+.sh-replies b {
+  display: block;
+  margin: 0 4px 6px;
+  font-size: clamp(11px, 1.6vmin, 15px);
+  letter-spacing: 0.1em;
+  color: #9fb1d6;
+}
+.sh-replies div {
+  display: grid;
+  gap: 6px;
+}
+.sh-replies button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 9px;
+  background: rgba(24, 34, 60, 0.95);
+  color: #fff;
+  font: inherit;
+  font-size: clamp(13px, 1.9vmin, 18px);
+  font-weight: 600;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sh-replies kbd {
+  display: grid;
+  place-items: center;
+  min-width: 1.7em;
+  height: 1.7em;
+  border-radius: 6px;
+  background: #fff;
+  color: #0b1020;
+  font: inherit;
+  font-weight: 700;
+}
+.sh-note {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  rotate: -1.5deg;
+  width: min(86vw, 400px);
+  max-height: 78vh;
+  overflow: auto;
+  display: none;
+  z-index: 8;
+  padding: 18px 20px 14px;
+  background: linear-gradient(180deg, #f4ecd6, #e9dec2);
+  color: #2a2118;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(120, 90, 40, 0.18);
+  font-size: clamp(14px, 2.1vmin, 19px);
+  line-height: 1.35;
+  pointer-events: auto;
+}
+.sh-note.on {
+  display: block;
+  animation: sh-pop 0.35s ease-out;
+}
+.sh-note h4 {
+  margin: 0 0 8px;
+  font-size: 1.15em;
+  letter-spacing: 0.06em;
+}
+.sh-note p {
+  margin: 0 0 7px;
+  font-style: italic;
+}
+.sh-note i {
+  display: block;
+  margin: 4px 0 10px;
+  text-align: right;
+  font-weight: 700;
+}
+.sh-note.poster {
+  rotate: 0deg;
+  border: 6px double #7a1418;
+  text-align: center;
+}
+.sh-note.poster h4 {
+  font-size: 2em;
+  letter-spacing: 0.2em;
+  color: #a3141b;
+}
+.sh-note.poster p {
+  font-style: normal;
+  font-weight: 600;
+}
+.sh-note.letter {
+  background: linear-gradient(180deg, #f6f6f1, #e8e8df);
+}
+.sh-note button {
+  display: block;
+  margin: 0 auto;
+  min-height: 44px;
+  padding: 0 1.3em;
+  border: 2px solid #2a2118;
+  border-radius: 9px;
+  background: #2a2118;
+  color: #f4ecd6;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+@media (max-height: 460px) {
+  .sh-replies {
+    bottom: calc(var(--safe-b) + 8px);
+    width: min(60vw, 520px);
+  }
+  .sh-replies button {
+    min-height: 40px;
+    padding: 2px 10px;
+  }
+  .sh-note {
+    width: min(70vw, 460px);
+    max-height: 88vh;
+    padding: 10px 16px;
+  }
+}
+/* He has said his piece: the reply choices take the dialogue box's place. */
+.sh:has(.sh-replies.on) .sh-talk {
+  opacity: 0;
+}
+
+/* --- Endless: tonight's modifiers under the banner; two ways out of the summary --- */
+.sh-mods {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(64px, 10.8vmin, 108px));
+  translate: -50% 0;
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  max-width: min(92vw, 560px);
+  pointer-events: none;
+}
+.sh-mods.on {
+  display: flex;
+}
+.sh-mods span {
+  --c: #b48cff;
+  padding: 2px 10px;
+  border: 2px solid var(--c);
+  border-radius: 999px;
+  background: rgba(8, 8, 18, 0.82);
+  color: var(--c);
+  font-size: clamp(10px, 1.5vmin, 14px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sh.cams .sh-mods,
+.sh.hiding .sh-mods,
+.sh:has(.sh-ld.on) .sh-mods {
+  display: none;
+}
+.touch-ui .sh-mods {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 130px);
+}
+@media (max-height: 460px) {
+  .touch-ui .sh-mods {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 80px);
+    max-width: 44vw;
+  }
+}
+.sh-sum-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+/* Toasts sit below the modifier chips. */
+.sh:has(.sh-mods.on) .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(100px, 15vmin, 146px));
+}
+.touch-ui .sh:has(.sh-mods.on) .sh-toasts {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 160px);
+}
+@media (max-height: 460px) {
+  .touch-ui .sh:has(.sh-mods.on) .sh-toasts {
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 108px);
+  }
+}
+/* Phones in landscape: the banner's second line would sit on the fear meter. */
+@media (max-height: 460px) {
+  .touch-ui .sh-banner small {
+    display: none;
+  }
+}
+/* Phones in portrait: the chips stack in the gap to the left of the objective card. */
+@media (max-width: 640px) {
+  .touch-ui .sh-mods {
+    left: calc(var(--safe-l, 0px) + 8px);
+    translate: none;
+    max-width: 38vw;
+    justify-content: flex-start;
+    top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + 134px);
+  }
+}
+
+/* --- Crew chip under the banner (lobby/crew.js): amber = solo / short-staffed, green = full crew */
+.sh-crew {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(64px, 10.8vmin, 108px));
+  translate: -50% 0;
+  display: none;
+  padding: 2px 12px;
+  border-radius: 999px;
+  border: 2px solid #8a4b00;
+  background: #ffb020;
+  color: #2b1600;
+  font-size: clamp(10px, 1.5vmin, 14px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sh-crew.on {
+  display: block;
+}
+.sh-crew.good {
+  border-color: #0d6b38;
+  background: #22b765;
+  color: #fff;
+}
+.sh-crew.on ~ .sh-mods {
+  top: calc(var(--safe-t) + var(--toolbar-safe, 0px) + clamp(64px, 10.8vmin, 108px) + clamp(22px, 3.4vmin, 30px));
+}
+.sh.cams .sh-crew,
+.sh.hiding .sh-crew,
+.sh:has(.sh-ld.on) .sh-crew {
+  display: none;
 }
