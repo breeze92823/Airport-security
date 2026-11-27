@@ -4,7 +4,10 @@
 // Shop, Classes, Rewards, Quests and crate-opening windows. Everything costs
 // cash; nothing is ever sold for premium currency.
 import './hud.css'
-import { CLASSES, CLASSES_ENABLED, CRATES, ECONOMY, GEAR, LOBBY, PLAYTIME_REWARDS, RARITIES, SHOP } from '../config.js'
+import { CLASSES, CLASSES_ENABLED, CRATES, ECONOMY, GEAR, GEAR_BONUS, GEAR_STATS, LOBBY, PLAYTIME_REWARDS, RARITIES, SHIFT, SHOP, UPGRADES } from '../config.js'
+
+const SHIFT_TASER = SHIFT.taser.cooldown
+const SHIFT_SODAS = SHIFT.sodaPerShift
 import * as S from '../game/state.js'
 import { sfx, isMuted, setMuted } from '../audio.js'
 import * as bloxity from '../bloxity.js'
@@ -229,14 +232,42 @@ export function createHud({ fx, thumbs, onInteract }) {
   function renderShop() {
     winTitle.textContent = 'SHOP'
     winSub.textContent = 'Everything is bought with cash'
+    // Upgrades: level by level, each one stronger and dearer than the last.
+    body.appendChild(el('div', 'section-title', 'Upgrades'))
+    const ups = el('div', 'grid')
+    for (const u of UPGRADES) {
+      const lv = S.upgradeLevel(u.id)
+      const price = S.upgradePrice(u.id)
+      const pips = u.prices.map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')
+      const c = el('div', `card up ${price == null ? 'maxed' : ''}`, `<div class="ico">${gearIcon(u.icon, '#7ef0ff')}</div><h4>${u.name}</h4><div class="pips" aria-label="Level ${lv} of ${u.prices.length}">${pips}</div><p>${u.desc}<br><b>${upgradeNow(u, lv)}</b></p>`)
+      const b = el('button', `btn ${price == null ? 'gray' : ''}`, price == null ? 'MAX' : `Level ${lv + 1} <span class="coin">$</span>${money(price).slice(1)}`)
+      b.type = 'button'
+      b.disabled = price == null
+      tap(b, () => {
+        const r = S.buyUpgrade(u.id)
+        if (r.result === 'ok') {
+          sfx.buy()
+          sfx.equip()
+          fx.coins('#7ef0ff')
+          fx.beam()
+          if (r.max) fx.confetti()
+          toast(r.max ? `${u.name} is at MAX level!` : `${u.name} is now level ${r.level}!`, r.max ? 'gold' : 'good')
+        } else handleResult(r.result, u.name)
+        render()
+      }, false)
+      c.appendChild(b)
+      ups.appendChild(c)
+    }
+    body.appendChild(ups)
     body.appendChild(el('div', 'section-title', 'Passes, perks & crates'))
     const grid = el('div', 'grid')
     for (const item of SHOP) {
+      if (item.kind === 'class' && !CLASSES_ENABLED) continue // classes are switched off
       const owned = (item.kind === 'class' && S.state.owned.includes(item.id)) || (item.kind === 'perk' && S.state.perks.includes(item.id))
       const iconKind = item.kind === 'crate' || item.id === 'printscan' || item.id === 'polygraph' || item.id === 'brainscan' || item.id === 'camrewind' || item.id === 'camthermal' ? 'scanner' : item.id === 'crucifix' ? 'whistle' : item.id === 'nightvision' ? 'goggles' : item.id === 'luckybadge' ? 'whistle' : item.id === 'doublepay' ? 'radio' : 'blaster'
       const color = item.kind === 'crate' ? CRATES.find((c) => c.id === item.id).color : '#ffd23d'
       const c = el('div', 'card', `${item.badge ? `<span class="tagline">${item.badge}</span>` : ''}<div class="ico">${item.kind === 'class' && thumbs.marshal ? `<img src="${thumbs.marshal}" style="height:100%" alt="">` : gearIcon(iconKind, color)}</div><h4>${item.name}</h4><p>${item.desc}</p>`)
-      const b = el('button', `btn ${owned ? 'gray' : ''}`, owned ? 'Owned' : `<span class="coin">$</span>${money(item.price).slice(1)}`)
+      const b = el('button', `btn ${owned ? 'gray' : ''}`, owned ? 'Owned' : `<span class="coin">$</span>${money(S.shopPrice(item)).slice(1)}`)
       b.type = 'button'
       b.disabled = owned
       tap(b, () => {
@@ -252,17 +283,40 @@ export function createHud({ fx, thumbs, onInteract }) {
     if (S.boostActive()) body.appendChild(el('p', 'empty', `Double Pay active: ${fmtTime((S.state.boostUntil - Date.now()) / 1000)} left`))
     body.appendChild(el('div', 'section-title', 'Your gear'))
     const inv = el('div', 'inv')
-    const ids = Object.keys(S.state.gear)
+    const ids = Object.keys(S.state.gear).filter((id) => GEAR.some((x) => x.id === id))
+    ids.sort((a, b) => GEAR.find((x) => x.id === b).rarity - GEAR.find((x) => x.id === a).rarity)
     if (!ids.length) inv.appendChild(el('span', 'empty', 'No gear yet. Open a crate at the Gear Depot!'))
+    else body.appendChild(el('p', 'empty', 'Tap a gear item to equip it. One item at a time; its bonus works on every shift.'))
+    const worn = S.equippedGear()?.id
     for (const id of ids) {
       const g = GEAR.find((x) => x.id === id)
-      if (!g) continue
       const r = RARITIES[g.rarity]
-      const it = el('div', 'inv-item', `${gearIcon(g.icon, r.color)}<span>${g.name}${S.state.gear[id] > 1 ? ` x${S.state.gear[id]}` : ''}</span>`)
+      const it = el('button', `inv-item ${worn === id ? 'on' : ''}`, `${gearIcon(g.icon, r.color)}<span>${g.name}${S.state.gear[id] > 1 ? ` x${S.state.gear[id]}` : ''}<em>${Math.round(GEAR_BONUS[g.rarity] * 100)}% ${GEAR_STATS[g.stat]}</em></span>${worn === id ? '<b class="worn">EQUIPPED</b>' : ''}`)
+      it.type = 'button'
       it.style.setProperty('--rc', r.color)
+      tap(it, () => {
+        const now = S.equipGear(id)
+        sfx.equip()
+        if (now === id) {
+          fx.beam()
+          toast(`Equipped ${g.name}: ${Math.round(GEAR_BONUS[g.rarity] * 100)}% ${GEAR_STATS[g.stat]}`, 'good')
+        } else toast(`Took off ${g.name}`, '')
+        render()
+      }, false)
       inv.appendChild(it)
     }
     body.appendChild(inv)
+  }
+
+  // What an upgrade gives at this level, and what the next level brings.
+  function upgradeNow(u, lv) {
+    const max = lv >= u.prices.length
+    const at = (l) =>
+      u.id === 'nerves' ? `${Math.round((1 - Math.pow(1 - u.step, l)) * 100)}% slower fear`
+      : u.id === 'overtime' ? `+${Math.round(u.step * l * 100)}% pay`
+      : u.id === 'capacitor' ? `${(SHIFT_TASER - u.step * l).toFixed(1)} s recharge`
+      : `${SHIFT_SODAS + u.step * l} sodas a shift`
+    return max ? at(lv) : `${at(lv)} → ${at(lv + 1)}`
   }
 
   function handleResult(result, name) {
@@ -383,7 +437,7 @@ export function createHud({ fx, thumbs, onInteract }) {
     for (const row of rewardRows) {
       const p = Math.min(1, S.session.seconds / row.r.at)
       row.bar.style.width = `${p * 100}%`
-      row.meta.textContent = S.session.claimed.has(row.r.i) ? 'Claimed' : p >= 1 ? 'Ready!' : `in ${fmtTime(row.r.at - S.session.seconds)}`
+      row.meta.textContent = S.giftClaimed(row.r.i) ? 'Claimed' : p >= 1 ? 'Ready!' : `in ${fmtTime(row.r.at - S.session.seconds)}`
       if (p >= 1 && !row.r.ready) {
         row.r.ready = true
         render()

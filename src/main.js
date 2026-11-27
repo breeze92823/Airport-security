@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ACESFilmicToneMapping, Clock, Group, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
-import { CAMERA, CLASSES, CLASSES_ENABLED, ECONOMY, LOBBY, SHIFT, SPAWN, graphicsPreset, RENDER } from './config.js'
+import { CAMERA, CLASSES, CLASSES_ENABLED, LOBBY, SHIFT, SPAWN, graphicsPreset, RENDER } from './config.js'
 import { crewLine, crewNotice } from './lobby/crew.js'
 import * as bloxity from './bloxity.js'
 import { install as installInput, isLocked, onKey } from './input.js'
@@ -288,7 +288,7 @@ paintQuestBoard()
 function promptFor(it) {
   if (it.id === 'vault') {
     const left = S.vaultReadyIn()
-    const pay = ECONOMY.vaultPay * (S.state.perks.includes('luckybadge') ? 1 + ECONOMY.luckyBadgeBonus : 1)
+    const pay = S.vaultPay()
     return left > 0 ? `Next payroll in ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : `Collect payroll ($${pay})`
   }
   return it.prompt

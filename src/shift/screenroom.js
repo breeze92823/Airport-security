@@ -88,14 +88,15 @@ export function buildScreenRoom(kit) {
   // filler above its lower ceiling.
   const skin = decal(m.wall.clone())
   const doors = [S.staffDoorZ, S.suspectDoorZ]
+  const hwOf = (z) => (z === S.staffDoorZ ? S.staffDoorHW : S.doorHW) // the officer's door is wider (player capsule)
   {
-    const cuts = [IR.minZ, S.suspectDoorZ - S.doorHW, S.suspectDoorZ + S.doorHW, S.staffDoorZ - S.doorHW, S.staffDoorZ + S.doorHW, IR.maxZ]
+    const cuts = [IR.minZ, S.suspectDoorZ - S.doorHW, S.suspectDoorZ + S.doorHW, S.staffDoorZ - S.staffDoorHW, S.staffDoorZ + S.staffDoorHW, IR.maxZ]
     for (let i = 0; i < cuts.length - 1; i += 2) {
       const a = cuts[i]
       const b = cuts[i + 1]
       add(uvScale(new PlaneGeometry(b - a, Hh), (b - a) / 2.4, Hh / 2.4), skin, IR.minX + 0.006, Hh / 2, (a + b) / 2, { ry: faceE, shadow: false })
     }
-    for (const z of doors) add(uvScale(new PlaneGeometry(S.doorHW * 2, Hh - S.doorH), 0.4, 0.4), skin, IR.minX + 0.006, (Hh + S.doorH) / 2, z, { ry: faceE, shadow: false })
+    for (const z of doors) add(uvScale(new PlaneGeometry(hwOf(z) * 2, Hh - S.doorH), 0.4, 0.4), skin, IR.minX + 0.006, (Hh + S.doorH) / 2, z, { ry: faceE, shadow: false })
   }
   // Dark dado band and a rubber skirting all the way round.
   const dado = mat('#3a4250', 0.7)
@@ -113,36 +114,38 @@ export function buildScreenRoom(kit) {
   {
     const a = S.suspectDoorZ - S.doorHW - 0.1
     const b = S.suspectDoorZ + S.doorHW + 0.1
-    const c = S.staffDoorZ - S.doorHW - 0.1
-    const d = S.staffDoorZ + S.doorHW + 0.1
+    const c = S.staffDoorZ - S.staffDoorHW - 0.1
+    const d = S.staffDoorZ + S.staffDoorHW + 0.1
     for (const [z0, z1] of [[IR.minZ, a], [b, c], [d, IR.maxZ]]) skirt(z1 - z0, IR.minX + 0.02, (z0 + z1) / 2, Math.PI / 2)
   }
 
   // --- Doorways: steel liners through the 0.3 m building wall, thresholds, signs ---
   const wallX0 = IR.minX - 0.3 // public face of the building wall
   for (const z of doors) {
-    for (const s of [-1, 1]) box(0.34, S.doorH + 0.02, 0.04, m.steelDark, IR.minX - 0.15, (S.doorH + 0.02) / 2, z + s * (S.doorHW - 0.02))
-    box(0.34, 0.04, S.doorHW * 2, m.steelDark, IR.minX - 0.15, S.doorH - 0.02, z)
-    box(0.36, 0.012, S.doorHW * 2 - 0.08, m.steelBrushed, IR.minX - 0.15, 0.006, z, { shadow: false })
+    const hw = hwOf(z)
+    for (const s of [-1, 1]) box(0.34, S.doorH + 0.02, 0.04, m.steelDark, IR.minX - 0.15, (S.doorH + 0.02) / 2, z + s * (hw - 0.02))
+    box(0.34, 0.04, hw * 2, m.steelDark, IR.minX - 0.15, S.doorH - 0.02, z)
+    box(0.36, 0.012, hw * 2 - 0.08, m.steelBrushed, IR.minX - 0.15, 0.006, z, { shadow: false })
     // Architrave on the public side.
-    for (const s of [-1, 1]) box(0.03, S.doorH + 0.1, 0.1, m.gun, wallX0 - 0.016, (S.doorH + 0.1) / 2, z + s * (S.doorHW + 0.05))
-    box(0.03, 0.1, S.doorHW * 2 + 0.2, m.gun, wallX0 - 0.016, S.doorH + 0.05, z)
+    for (const s of [-1, 1]) box(0.03, S.doorH + 0.1, 0.1, m.gun, wallX0 - 0.016, (S.doorH + 0.1) / 2, z + s * (hw + 0.05))
+    box(0.03, 0.1, hw * 2 + 0.2, m.gun, wallX0 - 0.016, S.doorH + 0.05, z)
     // Hazard chevrons on the floor in front of each door.
-    add(new PlaneGeometry(0.34, S.doorHW * 2), canvasMat(paintHazard(128, 384)), wallX0 - 0.19, 0.004, z, { rx: -Math.PI / 2, shadow: false })
+    add(new PlaneGeometry(0.34, hw * 2), canvasMat(paintHazard(128, 384)), wallX0 - 0.19, 0.004, z, { rx: -Math.PI / 2, shadow: false })
   }
   picture(P.paintSign('SCREENING', { w: 512, h: 128, bg: '#7a1218', px: 60 }), 1.15, 0.29, wallX0 - 0.012, S.doorH + 0.34, S.staffDoorZ, faceW)
-  picture(paintPlate('STAFF ONLY', 'Authorised officers'), 0.42, 0.2, wallX0 - 0.012, 1.55, S.staffDoorZ + S.doorHW + 0.36, faceW)
+  picture(paintPlate('STAFF ONLY', 'Authorised officers'), 0.42, 0.2, wallX0 - 0.012, 1.55, S.staffDoorZ + S.staffDoorHW + 0.36, faceW)
   picture(P.paintSign('SCREENING ROOM', { w: 640, h: 128, bg: '#7a1218', px: 56 }), 1.5, 0.3, wallX0 - 0.012, S.doorH + 0.36, S.suspectDoorZ, faceW)
   picture(paintPlate('WAIT TO BE CALLED', 'Follow the officer'), 0.46, 0.2, wallX0 - 0.012, 1.55, S.suspectDoorZ + S.doorHW + 0.38, faceW)
   solid(0.05, S.doorH / 2, S.doorHW, IR.minX - 0.15, S.doorH / 2, S.suspectDoorZ) // the hall door only opens for suspects
 
   // Sliding door leaves, hung on a rail on the room side; `open` slides them along -Z.
   const makeDoor = (z) => {
+    const hw = hwOf(z)
     const g = new Group()
     g.userData.dynamic = true
     g.position.set(IR.minX + 0.055, 0, z)
     root.add(g)
-    const lw = S.doorHW * 2 + 0.12
+    const lw = hw * 2 + 0.12
     box(0.05, S.doorH + 0.04, lw, m.steelBrushed, 0, (S.doorH + 0.04) / 2, 0, { parent: g, r: 0.012 })
     // Pressed panel, kick plate, hazard strip, pull recess, wire-glass window.
     box(0.012, 0.92, lw - 0.24, m.steelDark, 0.028, 0.68, 0, { parent: g })
@@ -161,11 +164,11 @@ export function buildScreenRoom(kit) {
     const lamp = neon('#ff3a2a', 2.4)
     lamp.userData.unique = true
     add(new SphereGeometry(0.035, 12, 8), lamp, IR.minX + 0.11, S.doorH + 0.22, z, { shadow: false })
-    add(new SphereGeometry(0.035, 12, 8), lamp, wallX0 - 0.04, S.doorH + 0.15, z - S.doorHW - 0.2, { shadow: false })
-    box(0.03, 0.09, 0.09, m.gun, wallX0 - 0.016, S.doorH + 0.15, z - S.doorHW - 0.2)
+    add(new SphereGeometry(0.035, 12, 8), lamp, wallX0 - 0.04, S.doorH + 0.15, z - hw - 0.2, { shadow: false })
+    box(0.03, 0.09, 0.09, m.gun, wallX0 - 0.016, S.doorH + 0.15, z - hw - 0.2)
     // Keypad by the public side.
-    box(0.03, 0.18, 0.11, m.gun, wallX0 - 0.016, 1.25, z - S.doorHW - 0.2, { r: 0.008 })
-    add(new PlaneGeometry(0.085, 0.14), canvasMat(paintKeypad()), wallX0 - 0.033, 1.25, z - S.doorHW - 0.2, { ry: faceW, shadow: false })
+    box(0.03, 0.18, 0.11, m.gun, wallX0 - 0.016, 1.25, z - hw - 0.2, { r: 0.008 })
+    add(new PlaneGeometry(0.085, 0.14), canvasMat(paintKeypad()), wallX0 - 0.033, 1.25, z - hw - 0.2, { ry: faceW, shadow: false })
     return { g, z, lamp, open: 0, want: 0, slide: lw - 0.02 }
   }
   const staffDoor = makeDoor(S.staffDoorZ)

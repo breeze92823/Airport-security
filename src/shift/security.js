@@ -974,7 +974,7 @@ export function createSecurity(hall, ctx) {
   const free = { state: 'idle', t: 0, who: null, label: '', kind: 'clean', wasOcc: false, clearAt: 0, occ: false }
 
   const { glints, ash, scanMotes, dust } = emitters
-  const guard = createGuard(root, { O, sfx, hud, emitters, pay, say, addStress: ctx.addStress ?? (() => {}), onFined: ctx.onFined, isLive: (rec) => all.has(rec) })
+  const guard = createGuard(root, { O, sfx, hud, emitters, pay, say, addStress: ctx.addStress ?? (() => {}), onFined: ctx.onFined, fineScale: ctx.fineScale, isLive: (rec) => all.has(rec) })
   const laneG = hall.laneG
   const hp = (lx, lz) => H(lx, lz)
 
