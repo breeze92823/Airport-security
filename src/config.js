@@ -284,8 +284,9 @@ export const LOBBY = {
   terminal: { z: -33, width: 22, height: 12, depth: 13 }, // front face at z
   // Shift zones in a row in front of the terminal; stepping in starts a countdown.
   zones: [
-    { id: 'solo', label: 'SOLO', x: -16.5, z: -23, max: 1, countdown: 6 },
-    { id: 'duo', label: 'DUO', x: -5.5, z: -23, max: 2, min: 2, countdown: 10 }, // min: the shift waits until this many real players stand in it
+    { id: 'solo', label: 'SOLO', x: -27.5, z: -23, max: 1, countdown: 6 },
+    { id: 'duo', label: 'DUO', x: -16.5, z: -23, max: 2, min: 2, countdown: 10 }, // min: the shift waits until this many real players stand in it
+    { id: 'trio', label: 'TRIO', x: -5.5, z: -23, max: 3, min: 3, countdown: 11 },
     { id: 'squad', label: 'SQUAD', x: 5.5, z: -23, max: 4, min: 4, countdown: 12 },
     { id: 'hard', label: 'HARD MODE', x: 16.5, z: -23, max: 4, min: 4, countdown: 12, unlockShift: 6 },
     { id: 'endless', label: 'ENDLESS', x: 27.5, z: -23, max: 1, countdown: 6, unlockShift: 20 },
@@ -340,48 +341,69 @@ export const RARITIES = [
   { name: 'Epic', color: '#b46bff' },
   { name: 'Legendary', color: '#ffc23d' },
 ]
+// One gear item can be equipped (state.gearOn). `stat` is what it improves on a shift, by
+// GEAR_BONUS[rarity]: nerve = fear builds slower, taser = shorter cooldown, pay = more cash.
 export const GEAR = [
-  { id: 'flashlight', name: 'Pocket Flashlight', rarity: 0, icon: 'flashlight' },
-  { id: 'whistle', name: 'Brass Whistle', rarity: 0, icon: 'whistle' },
-  { id: 'baton', name: 'Rubber Baton', rarity: 0, icon: 'baton' },
-  { id: 'tacflash', name: 'Tactical Flashlight', rarity: 1, icon: 'flashlight' },
-  { id: 'wand', name: 'Detector Wand', rarity: 1, icon: 'wand' },
-  { id: 'radio', name: 'Crew Radio', rarity: 1, icon: 'radio' },
-  { id: 'stun', name: 'Stun Baton', rarity: 2, icon: 'baton' },
-  { id: 'uv', name: 'UV Scanner', rarity: 2, icon: 'scanner' },
-  { id: 'bodycam', name: 'Bodycam', rarity: 2, icon: 'camera' },
-  { id: 'thermal', name: 'Thermal Goggles', rarity: 3, icon: 'goggles' },
-  { id: 'taser', name: 'Volt Taser', rarity: 3, icon: 'blaster' },
-  { id: 'pulse', name: 'Pulse Blaster', rarity: 3, icon: 'blaster' },
-  { id: 'anomaly', name: 'Anomaly Scanner', rarity: 4, icon: 'scanner' },
-  { id: 'arclance', name: 'Arc Lance', rarity: 4, icon: 'lance' },
+  { id: 'flashlight', name: 'Pocket Flashlight', rarity: 0, icon: 'flashlight', stat: 'nerve' },
+  { id: 'whistle', name: 'Brass Whistle', rarity: 0, icon: 'whistle', stat: 'pay' },
+  { id: 'baton', name: 'Rubber Baton', rarity: 0, icon: 'baton', stat: 'taser' },
+  { id: 'tacflash', name: 'Tactical Flashlight', rarity: 1, icon: 'flashlight', stat: 'nerve' },
+  { id: 'wand', name: 'Detector Wand', rarity: 1, icon: 'wand', stat: 'pay' },
+  { id: 'radio', name: 'Crew Radio', rarity: 1, icon: 'radio', stat: 'nerve' },
+  { id: 'stun', name: 'Stun Baton', rarity: 2, icon: 'baton', stat: 'taser' },
+  { id: 'uv', name: 'UV Scanner', rarity: 2, icon: 'scanner', stat: 'pay' },
+  { id: 'bodycam', name: 'Bodycam', rarity: 2, icon: 'camera', stat: 'nerve' },
+  { id: 'thermal', name: 'Thermal Goggles', rarity: 3, icon: 'goggles', stat: 'nerve' },
+  { id: 'taser', name: 'Volt Taser', rarity: 3, icon: 'blaster', stat: 'taser' },
+  { id: 'pulse', name: 'Pulse Blaster', rarity: 3, icon: 'blaster', stat: 'pay' },
+  { id: 'anomaly', name: 'Anomaly Scanner', rarity: 4, icon: 'scanner', stat: 'pay' },
+  { id: 'arclance', name: 'Arc Lance', rarity: 4, icon: 'lance', stat: 'taser' },
 ]
+export const GEAR_BONUS = [0.02, 0.04, 0.07, 0.11, 0.16] // by rarity
+export const GEAR_STATS = { nerve: 'slower fear', taser: 'faster taser', pay: 'shift pay' }
+// shopOnly: sold in the Shop window only (the Gear Depot stall has two pads).
 export const CRATES = [
   { id: 'carryon', name: 'Carry-On Crate', price: 350, color: '#4f6d9a', odds: [60, 28, 10, 2, 0] },
   { id: 'firstclass', name: 'First Class Crate', price: 1200, color: '#f2b230', odds: [0, 40, 35, 20, 5] },
+  { id: 'charter', name: 'Charter Crate', price: 6000, color: '#b46bff', odds: [0, 0, 40, 40, 20], shopOnly: true },
 ]
 export const DUPLICATE_REFUND = [40, 80, 160, 320, 600] // cash for a gear duplicate, by rarity
 
 export const SHOP = [
   { id: 'marshal', kind: 'class', name: 'Air Marshal Pass', price: 9999, desc: 'A free taser every shift + the Anomaly Scanner. Keep it forever.', badge: 'BEST' },
   { id: 'nightvision', kind: 'perk', name: 'Night Vision', price: 2500, desc: 'See clearly in blacked-out terminals.' },
-  { id: 'luckybadge', kind: 'perk', name: 'Lucky Badge', price: 3000, desc: '+25% cash from the Payroll Vault, forever.' },
+  { id: 'luckybadge', kind: 'perk', name: 'Lucky Badge', price: 1200, desc: '+50% cash from the Payroll Vault, forever.' },
   { id: 'printscan', kind: 'perk', name: 'Fingerprint Scanner', price: 150, desc: 'Unlocks the fingerprint test in the screening room, forever.' },
   { id: 'polygraph', kind: 'perk', name: 'Lie Detector', price: 300, desc: 'Unlocks the lie detector in the screening room, forever.' },
   { id: 'brainscan', kind: 'perk', name: 'Brain Scanner', price: 600, desc: 'Unlocks the brain scan in the screening room, forever.' },
   { id: 'camrewind', kind: 'perk', name: 'Camera Rewind', price: 250, desc: 'Replay the last 10 seconds on any security camera, forever.' },
   { id: 'camthermal', kind: 'perk', name: 'Thermal Cameras', price: 400, desc: 'See body heat on the security cameras, forever.' },
   { id: 'crucifix', kind: 'perk', name: 'Crucifix', price: 200, desc: 'Banishes ghosts within 4 m. A taser passes straight through them. Yours forever.' },
-  { id: 'doublepay', kind: 'boost', name: 'Double Pay (30 min)', price: 900, desc: 'Every cash reward is doubled for 30 minutes.', minutes: 30 },
+  { id: 'doublepay', kind: 'boost', name: 'Double Pay (30 min)', price: 900, desc: 'Every cash reward is doubled for 30 minutes. The price follows your best shift.', minutes: 30, scales: true },
   { id: 'carryon', kind: 'crate', name: 'Carry-On Crate', price: 350, desc: 'Common to Epic gear.' },
   { id: 'firstclass', kind: 'crate', name: 'First Class Crate', price: 1200, desc: 'Uncommon to Legendary gear.' },
+  { id: 'charter', kind: 'crate', name: 'Charter Crate', price: 6000, desc: 'Rare to Legendary gear only.' },
+]
+
+// Upgrades (Shop window): bought level by level, cash only. `prices[i]` buys level i + 1.
+// What a level does is read where it applies (state.js: fearMul, payBonus, taserCooldown, sodaStock).
+export const UPGRADES = [
+  { id: 'nerves', name: 'Steady Nerves', icon: 'goggles', step: 0.08, desc: 'Fear builds 8% slower per level.', prices: [400, 900, 2000, 4400, 9700, 21000, 47000, 100000] },
+  { id: 'overtime', name: 'Overtime Contract', icon: 'radio', step: 0.05, desc: '+5% cash from every shift payout per level.', prices: [600, 1500, 3800, 9500, 24000, 60000] },
+  { id: 'capacitor', name: 'Taser Capacitor', icon: 'blaster', step: 0.5, desc: 'Taser recharges 0.5 s faster per level.', prices: [500, 2000, 8000, 30000] },
+  { id: 'cooler', name: 'Cooler Stock', icon: 'whistle', step: 1, desc: '+1 soda in the staff cooler every shift.', prices: [300, 1200, 5000, 20000] },
 ]
 
 export const ECONOMY = {
   startCash: 0,
-  vaultPay: 150, // cash per Payroll Vault collect
+  // Both curves take the shift number. Pay and fines grow 6% a shift, fear pressure 4% a shift:
+  // upgrades (UPGRADES) are what lets a player keep up with the second one.
+  payCurve: (n) => Math.pow(1.06, Math.max(0, n - 1)),
+  fearCurve: (n) => Math.pow(1.04, Math.max(0, n - 1)),
+  sideScale: (best) => 1 + 0.1 * best, // playtime gifts and daily quests, by best shift
+  vaultPay: (best) => 100 + 25 * best, // cash per Payroll Vault collect
   vaultCooldown: 600, // s between collects
-  luckyBadgeBonus: 0.25,
+  luckyBadgeBonus: 0.5,
   adBoostMinutes: 10, // Double Pay from one rewarded ad (the server decides it when online; Airport-security-backend AD_REWARDS)
 }
 // Playtime gifts (Rewards window): claimable once the session has lasted `at` seconds.
@@ -404,6 +426,10 @@ export const QUEST_POOL = [
   { id: 'statues', text: 'Inspect 3 class statues', target: 3, cash: 200 },
   { id: 'sprint', text: 'Sprint 300 m', target: 300, unit: 'm', cash: 200 },
   { id: 'playtime', text: 'Stay on duty 10 minutes', target: 600, unit: 's', cash: 300 },
+  // shift: true = earned on shifts; one of these is always among the day's three.
+  { id: 'shifts', text: 'Finish 2 shifts', target: 2, cash: 400, shift: true },
+  { id: 'catch', text: 'Catch 5 anomalies', target: 5, cash: 350, shift: true },
+  { id: 'clean', text: 'Finish a shift with no mistakes', target: 1, cash: 500, shift: true },
 ]
 export const SAVE_KEY = 'airport-security-lobby-v1'
 
@@ -421,10 +447,10 @@ export const SHIFT = {
   exposure: 1.0,
   reach: 3.3, // m from the player to an interactable
   // Passengers per shift: base + per shift number, capped.
-  passengers: (n) => Math.min(9, 1 + n),
+  passengers: (n) => (n <= 8 ? 1 + n : Math.min(14, 9 + Math.floor((n - 8) / 4))),
   anomalyChance: (n) => Math.min(0.5, 0.22 + n * 0.04),
   pay: { checkIn: 14, catch: 30, lockdown: 18, wrongTase: -20, missed: -15, detain: 30, perfectRead: 15, innocentDetained: -20, coworkerRight: 45, coworkerWrong: -40, slackWrong: -15, intruder: 25, lockdownClear: 30, banish: 20, crierLeft: 10, medic: 20, hero: 100, landing: 60, killerFound: 30, killerCaught: 60, killerLetter: 500, killerSpared: 200, doorLeft: 25, fireOut: 15, fireLost: -25, completeBonus: (n) => 40 + n * 15 },
-  stress: { perSecond: 0.11, scare: 14, flicker: 4, wrongTase: 18, missedAnomaly: 35, soda: -28, caught: -6, crash: 100, eyeContact: 0.6, watcher: 4, testRun: 1.5, testFail: 3, innocentDetained: 8, perfectRead: -10, suspectWait: 2, coworkerWrong: 8, coworkerLost: 10, lockdownStart: 12, lockdownClear: -15, intruderTouch: 25, ghostTouch: 25, crier: 10, taken: 25, banish: -6, crierLeft: -4, spiritMiss: 5, medic: -5, flyover: 8, fire: 0.09, landingClear: -10, killerCall: 6, killerMiss: 8, killerHere: 3, thunder: 1.5, doorKnock: 1, doorLeft: -6 },
+  stress: { perSecond: 0.09, scare: 14, flicker: 4, wrongTase: 18, missedAnomaly: 35, soda: -28, caught: -6, crash: 100, eyeContact: 0.6, watcher: 4, testRun: 1.5, testFail: 3, innocentDetained: 8, perfectRead: -10, suspectWait: 2, coworkerWrong: 8, coworkerLost: 10, lockdownStart: 12, lockdownClear: -15, intruderTouch: 25, ghostTouch: 25, crier: 10, taken: 25, banish: -6, crierLeft: -4, spiritMiss: 5, medic: -5, flyover: 8, fire: 0.09, landingClear: -10, killerCall: 6, killerMiss: 8, killerHere: 3, thunder: 1.5, doorKnock: 1, doorLeft: -6 },
   // Fear (the stress meter is the only life bar, see src/shift/fear.js). Stages start at
   // these percentages: 1 uneasy, 2 shaken (false tells, the watcher), 3 panic. `leave` is
   // the hysteresis below a threshold before a stage drops again.
@@ -438,8 +464,9 @@ export const SHIFT = {
     wake: 40, // fear you wake up with
     watcher: { every: [16, 30], look: 0.55, near: 3.6 }, // the hallucination: s between sightings, s of looking before it breaks, m
   },
-  taser: { range: 14, cooldown: 5 },
-  lockZ: -5.3, // the lockdown panel on the right wall (room-local z)
+  taser: { range: 14, cooldown: 5, minCooldown: 1.5 },
+  sodaPerShift: 2, // cans in the staff cooler each shift (+ the Cooler Stock upgrade)
+  lockZ: -6.2, // the lockdown panel on the right wall (room-local z)
   // Terminal lockdown (src/shift/lockdown.js): intruders loose in the building.
   lockdown: {
     from: 6, // first shift a lockdown can happen by chance
@@ -447,9 +474,9 @@ export const SHIFT = {
     letThrough: 3, // this many anomalies let through in one shift forces one
     alarm: 5, // s of sirens before anything moves
     survive: 55, // s to hold out (+2 per shift number)
-    maxHunters: 3,
+    maxHunters: 6,
     hunterSpeed: 1.12, // x a passenger's walk
-    doorHold: 15, // s a shut door holds an intruder
+    doorHold: (n) => Math.max(6, 15 - 0.3 * n), // s a shut door holds an intruder, by shift
     doorJam: 22, // s a forced door stays jammed open
     paLure: 10, // s intruders follow a PA chime
     paCooldown: 18,
@@ -461,9 +488,9 @@ export const SHIFT = {
   // Endless mode (src/shift/endless.js): a run of shifts back to back, each with modifiers.
   endless: {
     start: 21, // a run always begins at this shift number (the zone unlocks via LOBBY.zones)
-    passengerCap: 12, // passengers per shift: min(cap, 1 + n)
+    passengerCap: 14, // passengers per shift: min(cap, SHIFT.passengers(n))
     carry: 0.5, // share of your fear that comes with you into the next shift
-    payStep: 0.1, // every positive payment is x (1 + payStep * (n - 20))
+    payStep: 0.05, // every positive payment is x (1 + payStep * (n - 20)), on top of ECONOMY.payCurve
     modEvery: 5, // one modifier, plus one more for every this many shifts into the run
     maxMods: 3,
     blackout: { k: 0.07, kPerk: 0.45 }, // how much light is left (with the Night Vision perk)
@@ -512,7 +539,7 @@ export const SHIFT = {
   // Hauntings (src/shift/ghosts.js): things the taser does nothing to.
   ghosts: {
     from: 4, // first shift anything haunts the building
-    perShift: (n) => Math.min(3, 0.5 + 0.1 * n), // expected hauntings in a shift (the fraction is a chance of one more)
+    perShift: (n) => Math.min(5, 0.5 + 0.1 * n), // expected hauntings in a shift (the fraction is a chance of one more)
     first: [18, 34], // s into the shift before the first one
     gap: [26, 48], // s of quiet between two
     chillRange: 9, // m: frost creeps in at the edge of the screen from here
@@ -549,9 +576,10 @@ export const SHIFT = {
   screening: {
     from: 2, // first shift the intercom works on (shift 1 is the tutorial)
     room: { minX: 9.3, maxX: 15.1, minZ: -10.5, maxZ: -3.3, height: 3.2 },
-    staffDoorZ: -4.2, // from the counter room
+    staffDoorZ: -4.6, // from the counter room
     suspectDoorZ: -8.1, // from the passenger hall
-    doorHW: 0.5,
+    doorHW: 0.5, // the suspects' door (passengers only)
+    staffDoorHW: 0.85, // the officer's door: the player capsule is 1.5 m wide, so it must clear it
     doorH: 2.15,
     table: { x: 12.3, z: -6.9 },
     chair: { x: 12.3, z: -7.86 },
@@ -583,6 +611,11 @@ export const SHIFT = {
     { at: 3, name: 'Officer' },
     { at: 6, name: 'Senior Officer' },
     { at: 10, name: 'Chief of Security' },
+    { at: 15, name: 'Inspector' },
+    { at: 20, name: 'Terminal Commander' },
+    { at: 30, name: 'Director' },
+    { at: 40, name: 'Night Legend' },
+    { at: 50, name: 'Greywater Veteran' },
   ],
   startHour: 23, // the wall clock starts at 23:00 and runs 1 game minute per 2 s
 }

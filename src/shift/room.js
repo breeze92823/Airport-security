@@ -202,8 +202,8 @@ export function buildRoom(root, { preset }) {
   {
     const z0 = R.minZ - T
     const z1 = R.maxZ + T
-    const a = SCR.staffDoorZ - SCR.doorHW
-    const b = SCR.staffDoorZ + SCR.doorHW
+    const a = SCR.staffDoorZ - SCR.staffDoorHW
+    const b = SCR.staffDoorZ + SCR.staffDoorHW
     wallBox(T, R.height, a - z0, M.plaster, R.maxX + T / 2, R.height / 2, (z0 + a) / 2)
     wallBox(T, R.height, z1 - b, M.plaster, R.maxX + T / 2, R.height / 2, (b + z1) / 2)
     wallBox(T, R.height - SCR.doorH, b - a, M.plaster, R.maxX + T / 2, (R.height + SCR.doorH) / 2, SCR.staffDoorZ)
@@ -258,8 +258,8 @@ export function buildRoom(root, { preset }) {
   }
   band(D - 0.06, R.minX + 0.012, 0, Math.PI / 2)
   {
-    const a = SCR.staffDoorZ - SCR.doorHW - 0.1 // stop at the door frame
-    const b = SCR.staffDoorZ + SCR.doorHW + 0.1
+    const a = SCR.staffDoorZ - SCR.staffDoorHW - 0.1 // stop at the door frame
+    const b = SCR.staffDoorZ + SCR.staffDoorHW + 0.1
     band(a - (R.minZ + 0.03), R.maxX - 0.012, (R.minZ + 0.03 + a) / 2, -Math.PI / 2)
     band(R.maxZ - 0.03 - b, R.maxX - 0.012, (b + R.maxZ - 0.03) / 2, -Math.PI / 2)
   }

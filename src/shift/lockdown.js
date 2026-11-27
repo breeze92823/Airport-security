@@ -209,7 +209,7 @@ export function createLockdown(ctx) {
   let scrACollider = null
   const scrABlock = (on) => {
     const d = DOORS[1]
-    if (on && !scrACollider) scrACollider = addFixed(RAPIER.ColliderDesc.cuboid(0.14, 1.2, SHIFT.screening.doorHW), { x: O.x + d.at[0], y: O.y + 1.2, z: O.z + d.at[1] })
+    if (on && !scrACollider) scrACollider = addFixed(RAPIER.ColliderDesc.cuboid(0.14, 1.2, SHIFT.screening.staffDoorHW), { x: O.x + d.at[0], y: O.y + 1.2, z: O.z + d.at[1] })
     else if (!on && scrACollider) {
       removeFixed(scrACollider)
       scrACollider = null
@@ -319,6 +319,8 @@ export function createLockdown(ctx) {
     return true
   }
 
+  const doorHold = () => C.doorHold(ctx.shiftNo())
+
   // --- Intruders ---
   function spawnHunter(i) {
     const slipped = ctx.slipped()
@@ -346,7 +348,7 @@ export function createLockdown(ctx) {
       for (const d of DOORS) {
         if (!d.rooms.includes(r)) continue
         const o = d.rooms[0] === r ? d.rooms[1] : d.rooms[0]
-        const c = cost[r] + 6 + (doors[d.id]?.shut ? C.doorHold : 0)
+        const c = cost[r] + 6 + (doors[d.id]?.shut ? doorHold() : 0)
         if (cost[o] === undefined || c < cost[o]) {
           cost[o] = c
           via[o] = { door: d, from: r }
@@ -418,7 +420,7 @@ export function createLockdown(ctx) {
           ctx.burst(ctx.emitters.sparks, 8, O.x + d.at[0], 1.2 + Math.random(), O.z + d.at[1], 1.2, 0.6)
           n.life?.react('flinch', 0.4)
         }
-        if (s.holdT >= C.doorHold) {
+        if (s.holdT >= doorHold()) {
           // Forced: it jams open for a while.
           setDoor(d.id, false, true)
           s.jamT = C.doorJam
@@ -670,7 +672,7 @@ export function createLockdown(ctx) {
       },
       doors: () => DOORS.map((d) => {
         const s = doors[d.id] ?? { shut: false, holdT: 0, jamT: 0 }
-        return { id: d.id, name: d.name, state: s.jamT > 0 ? 'jammed' : s.shut ? (s.holdT > 0 ? 'holding' : 'shut') : 'open', secs: Math.ceil(s.jamT > 0 ? s.jamT : C.doorHold - s.holdT), rooms: d.rooms }
+        return { id: d.id, name: d.name, state: s.jamT > 0 ? 'jammed' : s.shut ? (s.holdT > 0 ? 'holding' : 'shut') : 'open', secs: Math.ceil(s.jamT > 0 ? s.jamT : doorHold() - s.holdT), rooms: d.rooms }
       }),
       toggle(id) {
         const s = doors[id]

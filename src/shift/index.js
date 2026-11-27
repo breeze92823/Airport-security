@@ -26,7 +26,7 @@ import {
   WebGLRenderTarget,
 } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { AIRPORT_NAME, CAMERA, SHIFT, SHOP, TEAM } from '../config.js'
+import { AIRPORT_NAME, CAMERA, ECONOMY, SHIFT, SHOP, TEAM } from '../config.js'
 import { crewLine, payBonus } from '../lobby/crew.js'
 import { mulberry32 } from '../textures.js'
 import * as net from '../net.js'
@@ -287,7 +287,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     thumbs,
     onInteract: () => interact(),
     onSlot: (id) => selectSlot(id),
-    onReply: (i) => killer.pick(i),
+    onReply: (i) => (flagAsk ? answerFlag(i === 0) : killer.pick(i)),
     onUse: () => use(),
     onCloseView: () => {},
     onLeave: () => leave(),
@@ -326,8 +326,9 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     payRates: SHIFT.security.pay,
     isTutorial: () => st?.n === 1,
     addStress: (v) => addStress(v),
+    fineScale: () => S.payScale(st.n) * st.fineMul,
     onFined: (n) => {
-      st.fined += n
+      st.fined += Math.max(1, Math.round(n * S.payScale(st.n) * st.fineMul))
       st.fines++
     },
     bodyKind: () => (st.inv.taser ? 'item' : 'clean'), // carrying the taser lights up in the body scanner
@@ -928,7 +929,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
   // people, same anomalies, same order). 0 = a solo shift, rolled locally.
   function resetState(n, hard, long = false, size = 1, seed = 0) {
     const roll = seed ? mulberry32(seed) : Math.random
-    const base = long ? Math.min(SHIFT.endless.passengerCap, 1 + n) : SHIFT.passengers(n)
+    const base = long ? Math.min(SHIFT.endless.passengerCap, SHIFT.passengers(n)) : SHIFT.passengers(n)
     const count = Math.max(base, Math.round(base * TEAM.passengers[size - 1]))
     const chance = SHIFT.anomalyChance(n) * (hard ? 1.6 : 1)
     const seed0 = ((seed || Date.now()) % 100000) * 7 + n * 131
@@ -968,6 +969,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
       earned: 0,
       lost: 0,
       stress: 6,
+      sodas: S.sodaStock(), // cans left in the staff cooler this shift
       inv: { taser: false, soda: false, ext: false, crucifix: S.state.perks.includes(SHIFT.ghosts.crucifix.perk) },
       equipped: null,
       holding: null,
@@ -987,8 +989,9 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
   const stationOf = (i) => stations[i]
   function pay(n, why) {
     n = endless.adjust(n) // Endless: the run's pay multiplier, and the inspector
+    n *= S.payScale(st.n) // pay and fines both grow with the shift number (ECONOMY.payCurve)
     if (n > 0) {
-      n = Math.max(1, Math.round(n * st.shareMul)) // crew pay (see resetState)
+      n = Math.max(1, Math.round(n * st.shareMul * S.payBonus())) // crew pay (see resetState), Overtime Contract, gear
       const got = S.addCash(n)
       st.earned += got
       hud.toast(`${why}  +$${got}`, 'good')
@@ -1261,7 +1264,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
   function enabledTargets() {
     const out = []
     if (!st.inv.taser) out.push({ id: 'dock', mesh: globalHits.dock.mesh, anchor: globalHits.dock.anchor, prompt: 'Take Taser' })
-    if (!st.inv.soda) out.push({ id: 'cooler', mesh: globalHits.cooler.mesh, anchor: globalHits.cooler.anchor, prompt: 'Grab Soda' })
+    if (!st.inv.soda) out.push({ id: 'cooler', mesh: globalHits.cooler.mesh, anchor: globalHits.cooler.anchor, prompt: st.sodas > 0 ? `Grab Soda (${st.sodas} left)` : 'Cooler Empty' })
     out.push({ id: 'lock', mesh: globalHits.lock.mesh, anchor: globalHits.lock.anchor, prompt: 'Lockdown' })
     out.push({ id: 'cams', mesh: globalHits.cams.mesh, anchor: globalHits.cams.anchor, prompt: 'Watch Cameras' })
     out.push({ id: 'door', mesh: globalHits.door.mesh, anchor: globalHits.door.anchor, prompt: exitDoor.isOpen ? 'Close Door' : 'Open Door' })
@@ -1388,8 +1391,33 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     resolve('flagged', c)
   }
 
+  // Flagging takes the passenger off the desk for good, so the local press asks first
+  // (hud.replies: keys 1 / 2, E = yes, or tap). A relayed press was already confirmed.
+  let flagAsk = null // { t, c, until }
+  function askFlag(t) {
+    const c = mineAt(t.station)
+    if (!c || !c.arrived || screening.busy || killer.choosing) return false // nothing to confirm: the press gives its own feedback
+    flagAsk = { t, c, until: time + 12 }
+    sfx.pickup()
+    hud.replies({ title: `Send ${c.node.data.name.split(' ')[0]} to the screening room?`, options: ['Yes, send to Screening', 'Cancel'] })
+    return true
+  }
+  function answerFlag(yes) {
+    const a = flagAsk
+    if (!a) return
+    flagAsk = null
+    hud.replies(null)
+    if (!yes || a.c.resolved || slots[a.t.station.index] !== a.c) return
+    if (shared()) tell('desk', [a.t.station.index, 'flag', st.holding, a.c.node.data.qi ?? -1])
+    runTarget('flag', a.t.station)
+  }
+
   function interact() {
     if (!st || st.over || fear.busy || screening.testOpen) return
+    if (flagAsk) {
+      answerFlag(true)
+      return
+    }
     if (cams.open) {
       cams.close()
       return
@@ -1400,6 +1428,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     }
     const t = target
     if (!t) return
+    if (t.id === 'flag' && askFlag(t)) return
     // In a team the press is told to the others first (with what this player was holding), then
     // done here; they replay it through runTarget with `actor` set.
     if (shared()) {
@@ -1460,10 +1489,16 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
         hud.toast('Taser equipped. Click / TASE to fire.', 'gold')
         break
       case 'cooler':
+        if (st.sodas <= 0) {
+          sfx.locked()
+          hud.toast('The cooler is empty. Cooler Stock in the lobby shop adds cans.', 'bad')
+          break
+        }
+        st.sodas--
         st.inv.soda = true
         sfx.thunk()
         sfx.pickup()
-        hud.toast('Grabbed a FIZZ. Drink it to calm down.', '')
+        hud.toast(st.sodas ? `Grabbed a FIZZ. ${st.sodas} left in the cooler tonight.` : 'Grabbed the last FIZZ. Make it count.', st.sodas ? '' : 'gold')
         break
       case 'lock':
         pressLockdown()
@@ -1727,6 +1762,12 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
   // --- Taser + soda ---
   function selectSlot(id, silent = false) {
     if (!st || st.over || fear.busy || cams.open) return
+    if (flagAsk) {
+      // The screening question is up: 1 = yes, 2 = cancel.
+      if (id === 'taser') answerFlag(true)
+      else if (id === 'soda') answerFlag(false)
+      return
+    }
     if (killer.choosing) {
       // He is waiting for an answer: 1-3 are what you say.
       const i = ['taser', 'soda', 'crucifix'].indexOf(id)
@@ -1770,7 +1811,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
       hud.toast(`Taser charging... ${Math.ceil(st.taserReadyAt - time)}s`, '')
       return
     }
-    st.taserReadyAt = time + SHIFT.taser.cooldown
+    st.taserReadyAt = time + S.taserCooldown()
     viewmodel.kick()
     sfx.taser()
     raycaster.setFromCamera(center, camera)
@@ -2041,8 +2082,10 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     const blacked = st.blackouts > 0
     S.tickCoworkers(!blacked && st.mistakes === 0 && st.letThrough === 0)
     const bonus = blacked ? 0 : SHIFT.pay.completeBonus(st.n) * (st.hard ? 2 : 1) * (landing.cleared ? 2 : 1) // a Major Incident seen through doubles it
-    const got = bonus ? S.addCash(bonus * st.payMul) : 0
+    const got = bonus ? S.addCash(bonus * st.payMul * S.payScale(st.n) * S.payBonus()) : 0
     st.earned += got
+    S.questProgress('catch', st.caught)
+    if (!blacked && st.mistakes === 0 && st.letThrough === 0) S.questProgress('clean', 1)
     // Endless keeps its own records and never moves the story on.
     const calls = st.checkedIn + st.caught + st.mistakes + st.letThrough
     const accuracy = calls ? Math.round(((st.checkedIn + st.caught) / calls) * 100) : 100
@@ -2120,6 +2163,8 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     camera.updateProjectionMatrix()
     time = 0
     elapsed = 0
+    flagAsk = null
+    hud.replies(null)
     slots.fill(null)
     freeAt.fill(0)
     flowq.length = 0
@@ -2241,14 +2286,26 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     if (shared()) {
       pump(flowq)
       pump(secq)
-      // The host keeps the line moving (also picks it up when the host role moves to this client).
-      hostTick -= dt
-      if (hostTick <= 0 && net.isHost() && !st.over) {
-        hostTick = 1
-        spawnWaiting()
-        callNext()
-      }
     }
+    // The line keeps itself moving, solo too (the host's client in a team; it also picks the
+    // line up when the host role moves here). The timers in callNext / resolve run on the wall
+    // clock and the windows free up on game time, so a missed call must not stall the queue.
+    hostTick -= dt
+    if (hostTick <= 0 && hosting() && !st.over) {
+      hostTick = 1
+      if (waiting && !waiting.alive) {
+        // Gone from the queue without being dealt with: it still counts, or the shift never ends.
+        waiting = null
+        st.handled++
+      } else if (waiting && !waiting.inQueue && !waiting.path.length) {
+        waiting.faceYaw = 0
+        waiting.inQueue = true // stopped short of the queue mark
+      }
+      spawnWaiting()
+      callNext()
+    }
+    // The screening question goes away if the passenger does, you walk off, or nobody answers.
+    if (flagAsk && (flagAsk.c.resolved || time > flagAsk.until || screening.busy || Math.abs(player.position.x - (O.x + flagAsk.t.station.x)) > 4.5)) answerFlag(false)
     for (const c of slots) if (c?.node) updatePassenger(c.node, dt, time)
     if (waiting) updatePassenger(waiting, dt, time)
     for (const n of leaving()) updatePassenger(n, dt, time)
@@ -2304,7 +2361,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
 
     // Stress.
     if (!st.over && !fear.busy) {
-      addStress(SHIFT.stress.perSecond * (st.hard ? 1.4 : 1) * dt * (cur ? 1 : 0.5))
+      addStress(SHIFT.stress.perSecond * ECONOMY.fearCurve(st.n) * S.fearMul() * (st.hard ? 1.4 : 1) * dt * (cur ? 1 : 0.5))
       if (st.stress >= SHIFT.stress.crash) crashOut()
     }
     setTension(st.stress / 100)
@@ -2422,7 +2479,7 @@ export function createShift({ renderer, camera, preset, thumbs, player, isFirstP
     viewmodel.set({ equipped: st.equipped, holding: st.holding === 'void' ? 'pass' : st.holding, visible: fp && !st.over && !cams.open })
     const crossCharge = ghosts.charge(time)
     viewmodel.update(dt, Math.hypot(player.velocity.x, player.velocity.z), ready, fear.tremor, fear.lower, crossCharge >= 1, landing.spraying)
-    hud.setSlots({ taser: st.inv.taser, soda: st.inv.soda, ext: st.inv.ext, crucifix: st.inv.crucifix, crossCharge, equipped: st.equipped, taserCharge: st.inv.taser ? (ready ? 1 : 1 - (st.taserReadyAt - time) / SHIFT.taser.cooldown) : 1 })
+    hud.setSlots({ taser: st.inv.taser, soda: st.inv.soda, ext: st.inv.ext, crucifix: st.inv.crucifix, crossCharge, equipped: st.equipped, taserCharge: st.inv.taser ? (ready ? 1 : 1 - (st.taserReadyAt - time) / S.taserCooldown()) : 1 })
 
     // Interact target + prompt.
     target = pickTarget()

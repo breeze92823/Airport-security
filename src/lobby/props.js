@@ -192,7 +192,7 @@ function buildStall(root, out, add, addLight, createEmitter) {
 
   // Featured crates on glowing pads, with price labels and interactables.
   const crateSpots = [-3.2, 3.2]
-  CRATES.forEach((c, i) => {
+  CRATES.filter((c) => !c.shopOnly).forEach((c, i) => {
     const cx = crateSpots[i]
     const cz = D / 2 - 0.9
     const pad = put(g, rbox(2.5, 0.12, 1.4, 0.05), neon(i ? '#ff9b1f' : '#29e0ff', 2.6), cx, 1.76, cz, false)

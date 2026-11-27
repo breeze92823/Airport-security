@@ -1079,3 +1079,55 @@
     animation: none;
   }
 }
+
+/* Upgrades (shop): level pips, and gear that can be equipped. */
+.card.up .pips {
+  display: flex;
+  gap: 4px;
+}
+.card.up .pips i {
+  flex: 1;
+  max-width: 22px;
+  height: 8px;
+  border-radius: 4px;
+  background: #d6ddeb;
+}
+.card.up .pips i.on {
+  background: linear-gradient(#5fe6ff, #2f7cf6);
+  box-shadow: 0 0 6px #5fe6ff;
+}
+.card.up.maxed {
+  border-color: #ffc23d;
+  box-shadow: 0 4px 0 #ffc23d;
+}
+.card.up p b {
+  color: #2a3a74;
+}
+button.inv-item {
+  position: relative;
+  min-height: 44px;
+  font-family: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.inv-item em {
+  display: block;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 11px;
+  color: #4a5578;
+}
+.inv-item.on {
+  background: #eaf6ff;
+  box-shadow: 0 0 0 3px #2f7cf6, 0 0 14px var(--rc, #2f7cf6);
+}
+.inv-item .worn {
+  margin-left: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #2f7cf6;
+  color: #fff;
+  font-size: 10px;
+}

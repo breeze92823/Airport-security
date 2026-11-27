@@ -163,7 +163,7 @@ function glowTex() {
 }
 
 export function createGuard(root, ctx) {
-  const { O, sfx, hud, emitters, pay, say, addStress, onFined, isLive } = ctx
+  const { O, sfx, hud, emitters, pay, say, addStress, onFined, isLive, fineScale } = ctx
   const F = SHIFT.guard
   const W = (x, y, z) => ({ x: O.x + x, y: O.y + y, z: O.z + z })
   const g = new Group()
@@ -421,8 +421,10 @@ export function createGuard(root, ctx) {
 
   function issueFine(j) {
     const total = j.miss.reduce((s, [, v]) => s + v, 0)
+    // The card shows the amounts at this shift's rate (pay() applies the same scale).
+    const k = fineScale?.() ?? 1
     sfx.fine()
-    hud.fineCard({ title: 'GATE GUARD FINE', lines: j.miss, total })
+    hud.fineCard({ title: 'GATE GUARD FINE', lines: j.miss.map(([why, v]) => [why, Math.max(1, Math.round(v * k))]), total: Math.max(1, Math.round(total * k)) })
     pay(-total, 'Guard fine')
     onFined?.(total)
     addStress(F.stress)

@@ -1,7 +1,7 @@
 // Player progress and the lobby economy, saved to localStorage (best effort:
 // storage can be blocked, the game then just forgets on reload). Cash is the
 // only currency; everything is bought with it. Other modules listen with on().
-import { CLASSES, CRATES, DUPLICATE_REFUND, ECONOMY, GEAR, PLAYTIME_REWARDS, QUEST_POOL, SAVE_KEY, SHOP } from '../config.js'
+import { CLASSES, CRATES, DUPLICATE_REFUND, ECONOMY, GEAR, GEAR_BONUS, PLAYTIME_REWARDS, QUEST_POOL, SAVE_KEY, SHIFT, SHOP, UPGRADES } from '../config.js'
 import { mulberry32 } from '../textures.js'
 
 const listeners = new Map()
@@ -24,6 +24,9 @@ const fresh = () => ({
   owned: ['rookie'],
   equipped: 'rookie',
   gear: {}, // id -> count
+  gearOn: null, // the one equipped gear id (its stat bonus applies on shifts)
+  upgrades: {}, // upgrade id -> level (UPGRADES in config.js)
+  gifts: { day: '', list: [] }, // playtime gifts claimed today (indices into PLAYTIME_REWARDS)
   perks: [],
   boostUntil: 0, // ms epoch, Double Pay
   vaultAt: 0, // ms epoch of the last collect
@@ -43,7 +46,7 @@ const fresh = () => ({
 })
 
 export const state = fresh()
-export const session = { seconds: 0, claimed: new Set() }
+export const session = { seconds: 0 }
 
 try {
   const raw = localStorage.getItem(SAVE_KEY)
@@ -67,10 +70,10 @@ function save() {
 
 // --- Server sync (net.js) ---
 // The fields the server stores (Airport-security-backend/src/sanitize.ts); `statuesSeen` rides along.
-const SAVED_KEYS = ['cash', 'owned', 'equipped', 'gear', 'perks', 'boostUntil', 'vaultAt', 'bestShift', 'bestHard', 'shifts', 'quests', 'statuesSeen', 'totalEarned']
+const SAVED_KEYS = ['cash', 'owned', 'equipped', 'gear', 'gearOn', 'upgrades', 'gifts', 'perks', 'boostUntil', 'vaultAt', 'bestShift', 'bestHard', 'shifts', 'quests', 'statuesSeen', 'totalEarned']
 // Tells every listener the whole save changed (the cash counter follows state.cash on its own).
 function announceAll() {
-  for (const e of ['owned', 'equip', 'perks', 'boost', 'shift', 'quests', 'rewards']) emit(e, e === 'equip' ? state.equipped : undefined)
+  for (const e of ['owned', 'equip', 'perks', 'upgrades', 'gear', 'boost', 'shift', 'quests', 'rewards']) emit(e, e === 'equip' ? state.equipped : undefined)
 }
 export function snapshot() {
   const out = {}
@@ -110,6 +113,55 @@ export const boostActive = () => Date.now() < state.boostUntil
 export const classById = (id) => CLASSES.find((c) => c.id === id)
 export const gearById = (id) => GEAR.find((g) => g.id === id)
 export const crateById = (id) => CRATES.find((c) => c.id === id)
+
+// --- Scaling: what the shift number and the player's purchases do to the numbers ---
+export const payScale = (n) => ECONOMY.payCurve(n)
+export const sideScale = () => ECONOMY.sideScale(state.bestShift ?? 0)
+const round10 = (v) => Math.max(10, Math.round(v / 10) * 10)
+export const upgradeDef = (id) => UPGRADES.find((u) => u.id === id)
+export const upgradeLevel = (id) => Math.min(upgradeDef(id)?.prices.length ?? 0, Math.max(0, Math.floor(state.upgrades?.[id] ?? 0)))
+// Price of the next level, or null at the top level.
+export const upgradePrice = (id) => upgradeDef(id)?.prices[upgradeLevel(id)] ?? null
+// The equipped gear item (it must still be owned), and its bonus to one stat (0 if it is another stat).
+export function equippedGear() {
+  const g = state.gearOn && (state.gear[state.gearOn] ?? 0) > 0 ? gearById(state.gearOn) : null
+  return g ?? null
+}
+export const gearBonus = (stat) => {
+  const g = equippedGear()
+  return g && g.stat === stat ? GEAR_BONUS[g.rarity] : 0
+}
+// x fear per second on a shift: Steady Nerves levels compound, the gear bonus on top.
+export const fearMul = () => Math.pow(1 - upgradeDef('nerves').step, upgradeLevel('nerves')) * (1 - gearBonus('nerve'))
+// x every positive shift payout.
+export const payBonus = () => (1 + upgradeDef('overtime').step * upgradeLevel('overtime')) * (1 + gearBonus('pay'))
+export const taserCooldown = () => Math.max(SHIFT.taser.minCooldown, (SHIFT.taser.cooldown - upgradeDef('capacitor').step * upgradeLevel('capacitor')) * (1 - gearBonus('taser')))
+export const sodaStock = () => SHIFT.sodaPerShift + upgradeDef('cooler').step * upgradeLevel('cooler')
+// The current price of a shop item (Double Pay follows the best shift, or it would be free money late on).
+export function shopPrice(item) {
+  return item.scales ? round10(item.price * payScale(state.bestShift ?? 0)) : item.price
+}
+
+// Buys the next level. Returns { result: 'ok' | 'poor' | 'max' | 'missing', level }.
+export function buyUpgrade(id) {
+  const def = upgradeDef(id)
+  if (!def) return { result: 'missing' }
+  const price = upgradePrice(id)
+  if (price == null) return { result: 'max', level: upgradeLevel(id) }
+  if (!spend(price)) return { result: 'poor', level: upgradeLevel(id) }
+  state.upgrades = { ...(state.upgrades ?? {}), [id]: upgradeLevel(id) + 1 }
+  save()
+  emit('upgrades', id)
+  return { result: 'ok', level: upgradeLevel(id), max: upgradePrice(id) == null }
+}
+// Equips an owned gear item; equipping the worn one takes it off. Returns the equipped id or null.
+export function equipGear(id) {
+  if (!(state.gear[id] > 0) || !gearById(id)) return state.gearOn
+  state.gearOn = state.gearOn === id ? null : id
+  save()
+  emit('gear', { id, source: 'equip' })
+  return state.gearOn
+}
 
 // Adds cash (Double Pay doubles rewards, not refunds). Returns what was added.
 export function addCash(n, source = 'reward') {
@@ -173,7 +225,7 @@ export function buyShopItem(id) {
     return { result: 'ok' }
   }
   if (item.kind === 'boost') {
-    if (!spend(item.price)) return { result: 'poor' }
+    if (!spend(shopPrice(item))) return { result: 'poor' }
     state.boostUntil = Math.max(Date.now(), state.boostUntil) + item.minutes * 60000
     save()
     emit('boost', state.boostUntil)
@@ -186,6 +238,7 @@ function grantGear(id, source) {
   const g = gearById(id)
   const had = state.gear[id] ?? 0
   state.gear[id] = had + 1
+  if (!equippedGear()) state.gearOn = id // the first item goes straight on
   save()
   emit('gear', { id, source })
   return { gear: g, duplicate: had > 0 }
@@ -216,11 +269,12 @@ export function openCrate(id, { free = false } = {}) {
 
 // --- Payroll vault ---
 export const vaultReadyIn = () => Math.max(0, state.vaultAt + ECONOMY.vaultCooldown * 1000 - Date.now()) / 1000
+// What one collect pays right now: it grows with the best shift.
+export const vaultPay = () => Math.round(ECONOMY.vaultPay(state.bestShift ?? 0) * (state.perks.includes('luckybadge') ? 1 + ECONOMY.luckyBadgeBonus : 1))
 export function collectVault() {
   if (vaultReadyIn() > 0) return 0
   state.vaultAt = Date.now()
-  const bonus = state.perks.includes('luckybadge') ? 1 + ECONOMY.luckyBadgeBonus : 1
-  const got = addCash(ECONOMY.vaultPay * bonus)
+  const got = addCash(vaultPay())
   questProgress('vault', 1)
   emit('vault', got)
   return got
@@ -239,26 +293,32 @@ function rollQuests() {
   let seed = 0
   for (const ch of key) seed = (seed * 31 + ch.charCodeAt(0)) | 0
   const rand = mulberry32(seed)
-  const pool = [...QUEST_POOL]
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1))
-    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  const shuffled = (list) => {
+    const pool = [...list]
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1))
+      ;[pool[i], pool[j]] = [pool[j], pool[i]]
+    }
+    return pool
   }
-  state.quests = { day: key, list: pool.slice(0, 3).map((q) => ({ id: q.id, progress: 0, done: false })) }
+  // Two lobby quests and one that is earned on a shift.
+  const picked = [...shuffled(QUEST_POOL.filter((q) => !q.shift)).slice(0, 2), ...shuffled(QUEST_POOL.filter((q) => q.shift)).slice(0, 1)]
+  state.quests = { day: key, list: picked.map((q) => ({ id: q.id, progress: 0, done: false })) }
   state.statuesSeen = []
   save()
   emit('quests')
 }
 rollQuests()
 
+const questCash = (def) => round10(def.cash * sideScale())
 export function questList() {
   rollQuests()
-  return state.quests.list.map((q) => {
+  return state.quests.list.filter((q) => QUEST_POOL.some((d) => d.id === q.id)).map((q) => {
     const def = QUEST_POOL.find((d) => d.id === q.id)
     const p = Math.min(q.progress, def.target)
     const unit = def.unit === 'm' ? ' m' : def.unit === 's' ? '' : ''
     const status = q.done ? 'Complete!' : def.unit === 's' ? `${Math.floor(p / 60)}/${Math.round(def.target / 60)} min` : `${Math.floor(p)}/${def.target}${unit}`
-    return { ...def, progress: p / def.target, status, done: q.done }
+    return { ...def, cash: questCash(def), progress: p / def.target, status, done: q.done }
   })
 }
 
@@ -268,11 +328,12 @@ export function questProgress(id, amount) {
   const q = state.quests.list.find((x) => x.id === id)
   if (!q || q.done) return
   const def = QUEST_POOL.find((d) => d.id === id)
+  if (!def) return
   const before = Math.floor(q.progress)
   q.progress = Math.min(def.target, q.progress + amount)
   if (q.progress >= def.target) {
     q.done = true
-    const got = addCash(def.cash)
+    const got = addCash(questCash(def))
     emit('questComplete', { def, got })
   }
   if (Math.floor(q.progress) !== before || q.done) {
@@ -289,15 +350,24 @@ export function inspectStatue(id) {
 }
 
 // --- Playtime gifts (per session) ---
+// Claims are saved per local day, so reloading the page does not hand the gifts out again.
+function giftsToday() {
+  const key = dayKey()
+  if (state.gifts?.day !== key || !Array.isArray(state.gifts.list)) state.gifts = { day: key, list: [] }
+  return state.gifts.list
+}
+export const giftClaimed = (i) => giftsToday().includes(i)
+const giftCash = (r) => round10(r.cash * sideScale())
 export function playtimeRewards() {
-  return PLAYTIME_REWARDS.map((r, i) => ({ ...r, i, ready: session.seconds >= r.at, claimed: session.claimed.has(i) }))
+  return PLAYTIME_REWARDS.map((r, i) => ({ ...r, cash: r.cash ? giftCash(r) : 0, i, ready: session.seconds >= r.at, claimed: giftClaimed(i) }))
 }
 export function claimPlaytime(i) {
   const r = PLAYTIME_REWARDS[i]
-  if (!r || session.claimed.has(i) || session.seconds < r.at) return null
-  session.claimed.add(i)
+  if (!r || giftClaimed(i) || session.seconds < r.at) return null
+  state.gifts = { day: dayKey(), list: [...giftsToday(), i] }
+  save()
   let out = { kind: 'cash', amount: 0 }
-  if (r.cash) out = { kind: 'cash', amount: addCash(r.cash) }
+  if (r.cash) out = { kind: 'cash', amount: addCash(giftCash(r)) }
   else if (r.crate) out = { kind: 'crate', ...openCrate(r.crate, { free: true }) }
   else if (r.gear) out = { kind: 'gear', ...grantGear(r.gear, 'gift') }
   emit('rewards')
@@ -338,6 +408,7 @@ export function recordEndless(n, accuracy) {
   state.bestEndless = Math.max(state.bestEndless ?? 0, n)
   state.bestAccuracy = Math.max(state.bestAccuracy ?? 0, accuracy)
   state.shifts = (state.shifts ?? 0) + 1
+  questProgress('shifts', 1)
   save()
   return out
 }
@@ -397,7 +468,8 @@ export function recordCrashOut() {
 }
 
 export function recordShift(n, hard) {
-  state.shifts += 1
+  state.shifts = (state.shifts ?? 0) + 1
+  questProgress('shifts', 1)
   if (hard) state.bestHard = Math.max(state.bestHard, n)
   else state.bestShift = Math.max(state.bestShift, n)
   save()
